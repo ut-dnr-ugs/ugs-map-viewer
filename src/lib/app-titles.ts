@@ -12,6 +12,7 @@ export const APP_TITLES: Record<string, string> = {
   'carbonstorage': 'Carbon Storage Portal',
   'subsurface': 'Utah Core Research Center Data Portal (Beta)',
   'groundwater': 'Groundwater Monitoring Portal',
+  'flux': 'Utah Flux Network',
 };
 
 export function getAppTitle(page: string): string {

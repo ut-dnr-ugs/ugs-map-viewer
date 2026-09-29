@@ -95,6 +95,7 @@ export const POPUP_TITLES: Record<string, string> = {
     geophysics: 'Geophysical Features',
     carbonstorage: 'CCS Information',
     groundwater: 'Groundwater Monitoring',
+    flux: 'Flux Stations',
 }
 
 export const getLayerFetchConfig = (page: string | null): LayerFetchConfig[] | null => {
