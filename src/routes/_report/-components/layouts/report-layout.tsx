@@ -38,7 +38,7 @@ export function ReportLayout({
                 )}
 
                 {/* Banner Section */}
-                <div className='flex justify-center m-2'>
+                <div className='flex justify-center m-2 print:hidden'>
                     {banner}
                 </div>
 

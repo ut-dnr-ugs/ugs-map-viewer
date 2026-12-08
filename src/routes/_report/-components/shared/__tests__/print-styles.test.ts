@@ -97,4 +97,13 @@ describe('print pagination stylesheets', () => {
             expect(decls.overflow).toBe('visible');
         }
     );
+
+    it.each(['#cover', '#summary'])(
+        'isolates %s with clean page break after so report sections do not fragment',
+        (selector) => {
+            const decls = effectiveDecls(printStylesCss, selector, 'print');
+
+            expect(decls['break-after']).toBe('page');
+        }
+    );
 });
