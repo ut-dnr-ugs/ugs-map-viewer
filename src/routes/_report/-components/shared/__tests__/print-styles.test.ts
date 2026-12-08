@@ -1,0 +1,92 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import postcss, { type AtRule, type ChildNode, type Node, type Rule } from 'postcss';
+import { describe, it, expect } from 'vitest';
+
+const INDEX_CSS_PATH = resolve(__dirname, '../../../../../index.css');
+const PRINT_STYLES_PATH = resolve(__dirname, '../print-styles.css');
+
+const VIEWPORT_HEIGHT_LOCK = /^100(%|[dsl]?vh)$/i;
+const CLIPPING_OVERFLOW = /^(hidden|clip|auto|scroll)$/i;
+
+type MediaKind = 'all' | 'screen' | 'print';
+
+function mediaScope(node: ChildNode): MediaKind {
+    let current: Node | undefined = node.parent;
+    while (current) {
+        if (current.type === 'atrule' && (current as AtRule).name.toLowerCase() === 'media') {
+            const params = (current as AtRule).params.toLowerCase();
+            if (/\bprint\b/.test(params)) return 'print';
+            if (/\bscreen\b/.test(params)) return 'screen';
+        }
+        current = current.parent;
+    }
+    return 'all';
+}
+
+function effectiveDecls(css: string, targetSelector: string, medium: 'print' | 'screen'): Record<string, string> {
+    const root = postcss.parse(css);
+    const decls: Record<string, string> = {};
+
+    root.walkRules((rule: Rule) => {
+        const scope = mediaScope(rule);
+        if (scope !== 'all' && scope !== medium) return;
+
+        const selectors = rule.selectors.map((s) => s.trim().replace(/\s+/g, ' '));
+        if (!selectors.includes(targetSelector)) return;
+
+        rule.walkDecls((decl) => {
+            decls[decl.prop.toLowerCase()] = decl.value.trim();
+        });
+    });
+
+    return decls;
+}
+
+describe('print pagination stylesheets', () => {
+    const indexCss = readFileSync(INDEX_CSS_PATH, 'utf8');
+    const printStylesCss = readFileSync(PRINT_STYLES_PATH, 'utf8');
+
+    it.each(['html', 'body', 'body > #root'])(
+        'does not viewport-lock or clip %s in print media (prevents 1-page Chrome print truncation)',
+        (selector) => {
+            const decls = effectiveDecls(indexCss, selector, 'print');
+
+            if (decls.height) {
+                expect(decls.height).not.toMatch(VIEWPORT_HEIGHT_LOCK);
+            }
+            if (decls.overflow) {
+                expect(decls.overflow).not.toMatch(CLIPPING_OVERFLOW);
+            }
+            if (decls['overflow-y']) {
+                expect(decls['overflow-y']).not.toMatch(CLIPPING_OVERFLOW);
+            }
+        }
+    );
+
+    it('keeps viewport locks active on screen so the interactive map shell does not scroll', () => {
+        expect(effectiveDecls(indexCss, 'html', 'screen')).toMatchObject({
+            height: '100dvh',
+            overflow: 'hidden',
+        });
+        expect(effectiveDecls(indexCss, 'body', 'screen')).toMatchObject({
+            height: '100dvh',
+            overflow: 'hidden',
+        });
+        expect(effectiveDecls(indexCss, 'body > #root', 'screen')).toMatchObject({
+            height: '100%',
+            overflow: 'clip',
+        });
+    });
+
+    it.each(['[data-layout="layout"]', '[data-layout="body"]'])(
+        'relaxes %s in report print styles so native browser printing paginates all pages',
+        (selector) => {
+            const decls = effectiveDecls(printStylesCss, selector, 'print');
+
+            expect(decls.display).toBe('block');
+            expect(decls.height).toBe('auto');
+            expect(decls.overflow).toBe('visible');
+        }
+    );
+});

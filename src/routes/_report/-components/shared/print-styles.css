@@ -120,6 +120,19 @@
   }
 
   /* Layout */
+  [data-layout="layout"],
+  [data-layout="body"] {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
+  [data-layout="header"],
+  [data-layout="footer"] {
+    display: none !important;
+  }
+
   main {
     width: 100% !important;
     max-width: 100% !important;

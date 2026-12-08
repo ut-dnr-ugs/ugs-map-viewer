@@ -119,21 +119,27 @@
   }
 }
 
-/* #root owns the whole viewport: the app bar is ours, not the design system's. */
 html,
 body {
   margin: 0;
-  height: 100dvh; /* dvh = correct viewport on mobile (excludes URL bar) */
   width: 100%;
-  overflow: hidden;
 }
-body > #root {
-  height: 100%;
-  position: relative;
-  /* #root owns the viewport and must never be a scroll container: overflow: clip keeps it
-     non-scrollable even to focus()/scrollIntoView on off-screen content (a filter radio, the
-     tour), which would otherwise scroll the whole shell and strand the footer. */
-  overflow: clip;
+
+/* #root owns the whole viewport on screen; scoped out of print so multi-page reports paginate. */
+@media screen {
+  html,
+  body {
+    height: 100dvh; /* dvh = correct viewport on mobile (excludes URL bar) */
+    overflow: hidden;
+  }
+  body > #root {
+    height: 100%;
+    position: relative;
+    /* #root owns the viewport and must never be a scroll container: overflow: clip keeps it
+       non-scrollable even to focus()/scrollIntoView on off-screen content (a filter radio, the
+       tour), which would otherwise scroll the whole shell and strand the footer. */
+    overflow: clip;
+  }
 }
 
 @media print {
