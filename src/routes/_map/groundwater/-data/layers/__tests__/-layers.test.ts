@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import layersConfig, {
+    monitoringLocationsTitle,
     monitoringLocationsWMSTitle,
     monitoringLocationsLayerName,
     siteAreasTitle,
     siteAreasLayerName,
     formatDate,
 } from '../layers';
-import type { WMSLayerProps } from '@/lib/types/mapping-types';
+import type { PMTilesLayerProps, WMSLayerProps } from '@/lib/types/mapping-types';
 
 describe('groundwater layer configuration', () => {
     describe('formatDate helper', () => {
@@ -35,14 +36,17 @@ describe('groundwater layer configuration', () => {
 
     describe('Well & Spring Locations layer', () => {
         const locationsLayer = layersConfig.find(
-            (l): l is WMSLayerProps => l.type === 'wms' && l.title === monitoringLocationsWMSTitle
+            (l): l is PMTilesLayerProps => l.type === 'pmtiles' && l.title === monitoringLocationsTitle
         );
 
-        it('is configured as WMS with GeoServer groundwater workspace', () => {
+        it('is configured as PMTiles backed by STAC item gw_monitoring_locations', () => {
             expect(locationsLayer).toBeDefined();
+            expect(locationsLayer?.type).toBe('pmtiles');
+            expect(locationsLayer?.stacItemId).toBe(monitoringLocationsLayerName);
+            expect(locationsLayer?.sourceLayer).toBe(monitoringLocationsLayerName);
+            expect(locationsLayer?.stacItemId).toBe('gw_monitoring_locations');
             const sublayer = locationsLayer?.sublayers?.[0];
-            expect(sublayer?.name).toBe(`groundwater:${monitoringLocationsLayerName}`);
-            expect(locationsLayer?.customLayerParameters?.cql_filter).toBe("display = '1'");
+            expect(sublayer?.name).toBe(monitoringLocationsLayerName);
         });
 
         it('has popups and related tables configured', () => {
@@ -54,7 +58,16 @@ describe('groundwater layer configuration', () => {
 
             const related = sublayer?.relatedTables;
             expect(related).toBeDefined();
-            expect(related?.length).toBe(3);
+            expect(related?.length).toBe(4);
+
+            const transducer = related?.find(r => r.fieldLabel === 'Transducer Readings');
+            expect(transducer).toBeDefined();
+            expect(transducer?.stacAsset).toBe('gw_reading');
+            expect(transducer?.targetField).toBe('locationid');
+            expect(transducer?.matchingField).toBe('monitoring_locationid');
+            expect(transducer?.displayAs).toBe('table');
+            const transducerDateField = transducer?.displayFields?.find(f => f.field === 'readingdate');
+            expect(transducerDateField?.transform).toBe(formatDate);
 
             const lithology = related?.find(r => r.fieldLabel === 'Lithology');
             expect(lithology).toBeDefined();
