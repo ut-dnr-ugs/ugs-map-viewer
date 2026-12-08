@@ -18,7 +18,7 @@ export function useReviewVectorFilters(): Record<string, ExpressionSpecification
       const cql = schema ? filters?.[schema.recordKey] : undefined;
       if (!schema || !cql) continue;
       const expr = toMaplibreFilter(schema, fromCql(schema, cql));
-      if (expr) out[schema.recordKey] = expr;
+      if (expr) out[layer.title] = expr;
     }
     return out;
   }, [filters, layers]);

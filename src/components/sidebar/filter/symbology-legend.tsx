@@ -134,7 +134,7 @@ export function SymbologyLegend({ layer, schema }: SymbologyLegendProps) {
             },
             replace: true,
         })
-        onLayerTurnedOff(schema.recordKey)
+        onLayerTurnedOff(schema.layerTitle)
     }, [field, schema, mgr.state, navigate, layerTitle, onLayerTurnedOff])
 
     if (!mode || !field) return null

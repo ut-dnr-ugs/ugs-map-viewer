@@ -72,6 +72,8 @@ export type FilterFieldKind =
 export interface FilterSchema {
     /** Key under `search.filters[recordKey]` where the CQL lives. */
     recordKey: string;
+    /** Map layer title, for clearing that layer's selection when the filter changes. */
+    layerTitle: string;
     /**
      * PostgREST base URL for distinct-option / range-extent queries. Omit when the layer has
      * no PostgREST table at all (fully warehouse-sourced) — `stacItemId` alone drives the

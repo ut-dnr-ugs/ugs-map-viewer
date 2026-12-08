@@ -16,7 +16,8 @@ describe('filterSchemaForItem', () => {
             { name: 'depth', type: 'double', 'ugs:filter': true },
             { name: 'mapped', type: 'boolean', 'ugs:filter': true },
         ]), 'Layer X', resolve)
-        expect(schema?.recordKey).toBe('Layer X')
+        expect(schema?.recordKey).toBe('hazards_x')
+        expect(schema?.layerTitle).toBe('Layer X')
         expect(schema?.stacItemId).toBe('hazards_x')
         expect(schema?.fields).toEqual([
             { kind: 'multiSelect', field: 'unit', label: 'Map unit', optionSort: 'alphabetical' },

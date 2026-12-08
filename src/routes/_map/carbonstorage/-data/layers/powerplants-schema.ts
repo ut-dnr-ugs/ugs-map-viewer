@@ -1,4 +1,5 @@
 import type { FilterSchema } from '@/lib/filter/types';
+import { powerplantsTitle } from './layers';
 
 /**
  * Power Plants is fully warehouse-sourced (PMTiles + geoparquet from the STAC item, no
@@ -9,6 +10,7 @@ import type { FilterSchema } from '@/lib/filter/types';
  */
 export const powerplantsFilterSchema: FilterSchema = {
     recordKey: 'powerplants',
+    layerTitle: powerplantsTitle,
     stacItemId: 'enmin_powerplants',
     fields: [
         { kind: 'multiSelect', field: 'primsource', label: 'Plant Type' },
