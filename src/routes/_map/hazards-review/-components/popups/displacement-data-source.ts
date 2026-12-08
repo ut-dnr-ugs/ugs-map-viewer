@@ -85,8 +85,8 @@ const DisplacementSourceContext = createContext<DisplacementDataSource>({ kind: 
 export const DisplacementSourceProvider = DisplacementSourceContext.Provider;
 export const useDisplacementSource = (): DisplacementDataSource => useContext(DisplacementSourceContext);
 
-/** Stable cache-key fragment for a source (so react-query separates WFS vs each parquet url). */
-export const sourceKey = (s: DisplacementDataSource): string => (s.kind === 'parquet' ? s.parquetUrl : 'wfs');
+/** Stable cache-key fragment for a source. Drops the signature, which changes on every catalog refresh. */
+export const sourceKey = (s: DisplacementDataSource): string => (s.kind === 'parquet' ? s.parquetUrl.split('?')[0] : 'wfs');
 
 /**
  * Read the review displacement geoparquet and map rows to DisplacementFeature. Charts read properties;

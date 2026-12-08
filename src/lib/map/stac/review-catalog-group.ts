@@ -8,7 +8,9 @@
  */
 import { queryOptions } from '@tanstack/react-query';
 import type { GroupLayerProps, LayerProps } from '@/lib/types/mapping-types';
-import { resolveStacPMTilesLayer, type StacItem } from '@/lib/map/stac/stac-layer';
+import { pmtilesHref, resolveStacPMTilesLayer, type StacItem } from '@/lib/map/stac/stac-layer';
+import { registerPMTilesSource } from '@/lib/map/pmtiles/setup';
+import { SignedUrlSource } from '@/lib/map/pmtiles/signed-url-source';
 import { filterSchemaForItem } from '@/lib/map/stac/stac-filter-schema';
 
 const REVIEW_CATALOG_URL = '/api/review-catalog';
@@ -64,19 +66,33 @@ export function itemParquetHref(item: StacItem | undefined): string | undefined 
   return assets.data?.href ?? Object.values(assets).find((a) => a.href.includes('.parquet'))?.href;
 }
 
-/** Build the "Review" group. Items without a PMTiles asset (not mappable) are skipped. `parquetUrlFor`
- *  returns a resolver for fresh signed URLs, since the hrefs expire while the layer config stays cached. */
+/** A signed URL without its signature: the same object on every catalog refresh. */
+const unsignedUrl = (href: string): string => {
+  const url = new URL(href, window.location.origin);
+  url.search = '';
+  return url.href;
+};
+
+/** Build the "Review" group. Items without a PMTiles asset (not mappable) are skipped. Asset hrefs
+ *  expire while the layer config stays cached, so `freshItem` returns the item with current signed URLs. */
 export function reviewCatalogGroup(
   items: StacItem[],
-  parquetUrlFor: (itemId: string) => () => Promise<string | undefined>,
+  freshItem: (itemId: string) => Promise<StacItem | undefined>,
 ): GroupLayerProps | null {
   const layers: LayerProps[] = [];
   for (const item of items) {
     try {
       const title = itemTitle(item);
       const base = resolveStacPMTilesLayer(item, { stacItemId: item.id, title, visible: false });
+      // Map sources key on the unsigned URL, so a catalog refresh doesn't tear them down; reads re-sign.
+      const key = unsignedUrl(base.pmtilesUrl);
+      registerPMTilesSource(new SignedUrlSource(key, async () => {
+        const fresh = await freshItem(item.id);
+        return fresh && pmtilesHref(fresh);
+      }));
+      base.pmtilesUrl = key;
       base.unclassifiedFallback = true;
-      base.filterSchema = filterSchemaForItem(item, title, parquetUrlFor(item.id));
+      base.filterSchema = filterSchemaForItem(item, title, async () => itemParquetHref(await freshItem(item.id)));
       layers.push(base);
     } catch {
       // no PMTiles asset on this item — not mappable, skip

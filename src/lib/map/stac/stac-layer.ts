@@ -101,7 +101,7 @@ export interface StacLayerAppConfig {
 }
 
 /** PMTiles asset is required to render; fall back across a couple of common keys. */
-function pmtilesHref(item: StacItem): string | undefined {
+export function pmtilesHref(item: StacItem): string | undefined {
     return item.assets?.pmtiles?.href
         ?? Object.values(item.assets ?? {}).find(a => a.type === 'application/vnd.pmtiles')?.href;
 }

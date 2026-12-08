@@ -1,8 +1,8 @@
 import { useMemo } from "react";
-import { useQuery, useQueryClient, UseQueryResult, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient, UseQueryResult, type QueryClient } from "@tanstack/react-query";
 import { LayerProps } from "@/lib/types/mapping-types";
 import { resolveStacLayerTree } from "@/lib/map/stac/stac-layer";
-import { itemParquetHref, reviewCatalogGroup, reviewCatalogQueryOptions } from "@/lib/map/stac/review-catalog-group";
+import { reviewCatalogGroup, reviewCatalogQueryOptions } from "@/lib/map/stac/review-catalog-group";
 import { useGetCurrentPage } from "./use-get-current-page";
 
 // The /review-stac page's layers ARE the review STAC catalog (auto-discovered), not a static per-page
@@ -11,9 +11,9 @@ const REVIEW_STAC_PAGE = 'review-stac';
 const loadReviewStacLayers = async (queryClient: QueryClient): Promise<LayerProps[]> => {
     const catalog = await queryClient.fetchQuery(reviewCatalogQueryOptions()).catch(() => null);
     if (!catalog) return [];
-    const group = reviewCatalogGroup(catalog.items, (itemId) => async () => {
+    const group = reviewCatalogGroup(catalog.items, async (itemId) => {
         const fresh = await queryClient.fetchQuery(reviewCatalogQueryOptions());
-        return itemParquetHref(fresh.items.find((i) => i.id === itemId));
+        return fresh.items.find((i) => i.id === itemId);
     });
     return group ? [group] : [];
 };
@@ -177,6 +177,8 @@ const useGetLayerConfigs = (pageName?: string, layerOrderConfigs?: LayerOrderCon
         enabled: !pageName || !!currentPage, // Only run query if we have currentPage (for single config) or we're loading all configs
         staleTime: 5 * 60 * 1000, // 5 minutes
         gcTime: 10 * 60 * 1000, // 10 minutes (was cacheTime in v3)
+        // A catalog refresh changes the key; keep the old layers on screen instead of unmounting them.
+        placeholderData: isReviewStac ? keepPreviousData : undefined,
         retry: 2,
     }) as UseQueryResult<LayerProps[] | null, Error>;
 

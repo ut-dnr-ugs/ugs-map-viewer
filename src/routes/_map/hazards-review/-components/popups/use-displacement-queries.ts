@@ -108,10 +108,11 @@ export const displacementLatestYearsQueryOptions = () => queryOptions({
 
 export const displacementSldBinsQueryOptions = (styleName: string, source: DisplacementDataSource, client: QueryClient) => queryOptions({
     queryKey: [...queryKeys.hazards.displacementSldBins(styleName), sourceKey(source)],
-    // Parquet bins come from the map's own cached GL style (never GeoServer SLD); a failed fetch leaves the charts binless.
+    // Parquet bins come from the map's own cached GL style (never GeoServer SLD). A failed fetch errors (and retries)
+    // instead of caching an empty bin set for the full staleTime.
     queryFn: () =>
         source.kind === 'parquet'
-            ? client.fetchQuery(styleFragmentQueryOptions(source.glStyleUrlByStyle?.[styleName])).then(parseGlStyleBins, () => [])
+            ? client.fetchQuery(styleFragmentQueryOptions(source.glStyleUrlByStyle?.[styleName])).then(parseGlStyleBins)
             : fetchDisplacementSldBins(styleName),
     staleTime: 60 * 60 * 1000,
     gcTime: 60 * 60 * 1000,
