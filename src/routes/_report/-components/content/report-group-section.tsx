@@ -102,7 +102,7 @@ export function ReportGroupSection({ group, polygon }: ReportGroupSectionProps) 
 
                 {/* Hazards Table */}
                 {parsed.hazards.length > 0 && (
-                    <div className="border rounded-lg overflow-hidden">
+                    <div className="report-card border rounded-lg overflow-hidden">
                         <Table>
                             <TableHeader className="bg-muted">
                                 <TableRow>

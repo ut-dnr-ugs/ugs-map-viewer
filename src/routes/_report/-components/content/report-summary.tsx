@@ -30,7 +30,7 @@ export function ReportSummary({ hazardGroups }: ReportSummaryProps) {
                     <p dangerouslySetInnerHTML={{ __html: HAZARDS_REPORT_CONTENT.summary.intro }} />
                 </div>
 
-                <div className="border rounded-lg p-4">
+                <div className="report-card border rounded-lg p-4">
                     <h3 className="font-semibold mb-3">Mapped Geologic Hazards</h3>
                     <div className="space-y-4">
                         {hazardGroups.map(group => (

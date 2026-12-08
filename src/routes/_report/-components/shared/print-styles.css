@@ -239,21 +239,21 @@
   }
 
   /* Compact layout spacing for print so overview sections fit on single pages */
-  .space-y-12 > :not([hidden]) ~ :not([hidden]) {
+  [data-report] .space-y-12 > :not([hidden]) ~ :not([hidden]) {
     margin-top: 1rem !important;
   }
-  .space-y-8 > :not([hidden]) ~ :not([hidden]) {
+  [data-report] .space-y-8 > :not([hidden]) ~ :not([hidden]) {
     margin-top: 0.75rem !important;
   }
-  .space-y-6 > :not([hidden]) ~ :not([hidden]) {
+  [data-report] .space-y-6 > :not([hidden]) ~ :not([hidden]) {
     margin-top: 0.5rem !important;
   }
-  .space-y-4 > :not([hidden]) ~ :not([hidden]) {
+  [data-report] .space-y-4 > :not([hidden]) ~ :not([hidden]) {
     margin-top: 0.35rem !important;
   }
 
   /* Compact card padding in print */
-  .p-4 {
+  [data-report] .p-4 {
     padding: 0.5rem !important;
   }
 
@@ -261,7 +261,7 @@
   [role="alert"],
   .banner-container,
   [class*="Banner"],
-  .border.rounded-lg {
+  .report-card {
     break-inside: avoid !important;
     page-break-inside: avoid !important;
   }

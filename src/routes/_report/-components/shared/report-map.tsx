@@ -193,7 +193,7 @@ export function ReportMap({
     });
 
     return (
-        <div className="border rounded-lg overflow-hidden shadow-sm">
+        <div className="report-card border rounded-lg overflow-hidden shadow-sm">
             {title && (
                 <div className="bg-muted px-4 py-2 border-b">
                     <h4 className="font-semibold text-sm">{title}</h4>
