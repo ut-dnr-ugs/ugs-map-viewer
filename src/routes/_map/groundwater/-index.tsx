@@ -13,7 +13,15 @@ export default function Map() {
             <TourAutoStart />
             <MapShell>
                 <GenericMapContainer
-                    popupFeatureTopRender={(feature) => <GroundwaterFeatureImage feature={feature} />}
+                    popupFeatureTopRender={(feature) => {
+                        const key = String(
+                            feature.properties?.locationid ||
+                            feature.properties?.siteid ||
+                            feature.id ||
+                            feature.properties?.imagepath
+                        );
+                        return <GroundwaterFeatureImage key={key} feature={feature} />;
+                    }}
                 />
             </MapShell>
         </MapContext.Provider>

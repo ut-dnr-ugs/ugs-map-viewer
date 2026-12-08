@@ -28,6 +28,14 @@ export const formatDate = (v: unknown): string => {
     return isNaN(d.getTime()) ? String(v) : d.toLocaleDateString(undefined, { timeZone: 'UTC' });
 };
 
+const createLogLinkTransform = (label: string) => (value: string) => {
+    const clean = value.startsWith('/') ? value.slice(1) : value;
+    const href = clean.startsWith('http://') || clean.startsWith('https://')
+        ? clean
+        : `${GROUNDWATER_LOGS_BASE_URL}/${clean.split('/').map(encodeURIComponent).join('/')}`;
+    return [{ label, href }];
+};
+
 // --- Well & Spring Locations (Point Monitoring Locations) ---
 export const monitoringLocationsLayerName = 'gw_monitoring_locations';
 export const monitoringLocationsTitle = 'Well & Spring Locations';
@@ -108,31 +116,13 @@ export const monitoringLocationsConfig: PMTilesLayerProps = {
             },
             linkFields: {
                 linkgeophysicallog: {
-                    transform: (value: string) => {
-                        const clean = value.startsWith('/') ? value.slice(1) : value;
-                        const href = clean.startsWith('http://') || clean.startsWith('https://')
-                            ? clean
-                            : `${GROUNDWATER_LOGS_BASE_URL}/${clean.split('/').map(encodeURIComponent).join('/')}`;
-                        return [{ label: 'Geophysical Log', href }];
-                    },
+                    transform: createLogLinkTransform('Geophysical Log'),
                 },
                 linklithologiclog: {
-                    transform: (value: string) => {
-                        const clean = value.startsWith('/') ? value.slice(1) : value;
-                        const href = clean.startsWith('http://') || clean.startsWith('https://')
-                            ? clean
-                            : `${GROUNDWATER_LOGS_BASE_URL}/${clean.split('/').map(encodeURIComponent).join('/')}`;
-                        return [{ label: 'Lithologic Log', href }];
-                    },
+                    transform: createLogLinkTransform('Lithologic Log'),
                 },
                 linkdevelopmentlog: {
-                    transform: (value: string) => {
-                        const clean = value.startsWith('/') ? value.slice(1) : value;
-                        const href = clean.startsWith('http://') || clean.startsWith('https://')
-                            ? clean
-                            : `${GROUNDWATER_LOGS_BASE_URL}/${clean.split('/').map(encodeURIComponent).join('/')}`;
-                        return [{ label: 'Development Log', href }];
-                    },
+                    transform: createLogLinkTransform('Development Log'),
                 },
             },
             relatedTables: [

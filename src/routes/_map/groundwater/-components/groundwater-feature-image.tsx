@@ -1,30 +1,10 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { ExternalLink, Maximize2 } from 'lucide-react';
-import { GROUNDWATER_PHOTO_BASE_URL } from '@/lib/constants';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import type { ExtendedFeature } from '@/components/maps/popups/types';
-
-export const NO_IMAGE_PLACEHOLDER = 'no-image-available-new.png';
-
-/**
- * Normalizes a groundwater feature's imagepath to an absolute URL on maps-assets CDN.
- */
-export function getGroundwaterImageUrl(imagepath: unknown): string | null {
-    if (!imagepath || typeof imagepath !== 'string') return null;
-    const trimmed = imagepath.trim();
-    if (!trimmed) return null;
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-        return trimmed;
-    }
-    let cleanPath = trimmed.startsWith('/') ? trimmed.slice(1) : trimmed;
-    if (cleanPath.startsWith('images/')) {
-        cleanPath = cleanPath.slice('images/'.length);
-    }
-    const encodedSegments = cleanPath.split('/').map(encodeURIComponent).join('/');
-    return `${GROUNDWATER_PHOTO_BASE_URL}/${encodedSegments}`;
-}
+import { NO_IMAGE_PLACEHOLDER, getGroundwaterImageUrl } from './groundwater-image-utils';
 
 interface GroundwaterFeatureImageProps {
     feature: ExtendedFeature;
@@ -57,12 +37,6 @@ export function GroundwaterFeatureImage({ feature }: GroundwaterFeatureImageProp
     const [loaded, setLoaded] = useState(false);
     const [error, setError] = useState(false);
     const [dialogOpen, setDialogOpen] = useState(false);
-
-    useEffect(() => {
-        setCurrentUrl(initialUrl);
-        setLoaded(false);
-        setError(false);
-    }, [initialUrl]);
 
     if (!currentUrl || error) return null;
 

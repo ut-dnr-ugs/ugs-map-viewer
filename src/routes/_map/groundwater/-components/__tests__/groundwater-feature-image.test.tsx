@@ -2,28 +2,32 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { GroundwaterFeatureImage, getGroundwaterImageUrl } from '../groundwater-feature-image';
+import { GroundwaterFeatureImage } from '../groundwater-feature-image';
+import { getGroundwaterImageUrl } from '../groundwater-image-utils';
 import { GROUNDWATER_PHOTO_BASE_URL } from '@/lib/constants';
 import type { ExtendedFeature } from '@/components/maps/popups/types';
 
 // React test environment flag
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+let unmounts: (() => void)[] = [];
+
 function renderComponent(ui: React.ReactNode) {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
     act(() => root.render(ui));
-    return {
-        container,
-        unmount: () => {
-            act(() => root.unmount());
-            container.remove();
-        },
+    const unmount = () => {
+        act(() => root.unmount());
+        container.remove();
     };
+    unmounts.push(unmount);
+    return { container, unmount };
 }
 
 afterEach(() => {
+    unmounts.forEach((u) => u());
+    unmounts = [];
     document.body.innerHTML = '';
 });
 
@@ -56,6 +60,12 @@ describe('getGroundwaterImageUrl', () => {
     it('handles paths with leading slash', () => {
         const path = '/wetlands/P1097.JPG';
         const expected = `${GROUNDWATER_PHOTO_BASE_URL}/wetlands/P1097.JPG`;
+        expect(getGroundwaterImageUrl(path)).toBe(expected);
+    });
+
+    it('normalizes backslashes to forward slashes', () => {
+        const path = 'SnakeValley\\Site 02\\photo.jpg';
+        const expected = `${GROUNDWATER_PHOTO_BASE_URL}/SnakeValley/Site%2002/photo.jpg`;
         expect(getGroundwaterImageUrl(path)).toBe(expected);
     });
 });
