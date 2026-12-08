@@ -9,19 +9,19 @@ const PRINT_STYLES_PATH = resolve(__dirname, '../print-styles.css');
 const VIEWPORT_HEIGHT_LOCK = /^100(%|[dsl]?vh)$/i;
 const CLIPPING_OVERFLOW = /^(hidden|clip|auto|scroll)$/i;
 
-type MediaKind = 'all' | 'screen' | 'print';
-
-function mediaScope(node: ChildNode): MediaKind {
+function ruleAppliesTo(node: ChildNode, medium: 'print' | 'screen'): boolean {
     let current: Node | undefined = node.parent;
     while (current) {
         if (current.type === 'atrule' && (current as AtRule).name.toLowerCase() === 'media') {
             const params = (current as AtRule).params.toLowerCase();
-            if (/\bprint\b/.test(params)) return 'print';
-            if (/\bscreen\b/.test(params)) return 'screen';
+            const hasPrint = /\bprint\b/.test(params);
+            const hasScreen = /\bscreen\b/.test(params);
+            if (medium === 'print' && hasScreen && !hasPrint) return false;
+            if (medium === 'screen' && hasPrint && !hasScreen) return false;
         }
         current = current.parent;
     }
-    return 'all';
+    return true;
 }
 
 function effectiveDecls(css: string, targetSelector: string, medium: 'print' | 'screen'): Record<string, string> {
@@ -29,8 +29,7 @@ function effectiveDecls(css: string, targetSelector: string, medium: 'print' | '
     const decls: Record<string, string> = {};
 
     root.walkRules((rule: Rule) => {
-        const scope = mediaScope(rule);
-        if (scope !== 'all' && scope !== medium) return;
+        if (!ruleAppliesTo(rule, medium)) return;
 
         const selectors = rule.selectors.map((s) => s.trim().replace(/\s+/g, ' '));
         if (!selectors.includes(targetSelector)) return;
