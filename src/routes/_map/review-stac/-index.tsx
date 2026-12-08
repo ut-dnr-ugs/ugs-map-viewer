@@ -11,6 +11,7 @@ import { useMapContextState } from '@/hooks/use-map-context-state';
 import { MapContext } from '@/context/map-context';
 import { useWhoami } from '@/hooks/use-whoami';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import type { ExpressionSpecification } from 'maplibre-gl';
 import { useReviewVectorFilters } from './-components/use-review-vector-filters';
 import { useDisplacementFilterOverride, FeatureCommentsForPopup } from './-components/layer-panels';
 import { useReviewDisplacementSource } from './-components/use-review-displacement';
@@ -32,11 +33,21 @@ export default function ReviewStacMap() {
   );
 }
 
+/** Per layer, AND the filters from both records. */
+function combineFilters(a: Record<string, ExpressionSpecification>, b: Record<string, ExpressionSpecification>): Record<string, ExpressionSpecification> {
+  const out = { ...a };
+  for (const [key, filter] of Object.entries(b)) {
+    const existing = out[key];
+    out[key] = existing ? ['all', existing, filter] : filter;
+  }
+  return out;
+}
+
 function ReviewStacMapContent() {
   const { contextValue } = useMapContextState();
   const { email, user } = useWhoami();
-  // Schema filters for every layer; the displacement plug-in overrides its own layer with the InSAR expression.
-  const vectorLayerFilters = { ...useReviewVectorFilters(), ...useDisplacementFilterOverride() };
+  // Schema filters for every layer; the displacement layer also gets the InSAR panel's expression.
+  const vectorLayerFilters = combineFilters(useReviewVectorFilters(), useDisplacementFilterOverride());
   const vectorLayerSymbology = useSearch({ from: '/_map', select: (s) => s.vector_symbology });
 
   return (

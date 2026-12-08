@@ -27,7 +27,7 @@ function fieldFor(col: FilterColumn): FilterFieldKind {
 export function filterSchemaForItem(
   item: Pick<StacItem, 'id' | 'properties' | 'assets'>,
   recordKey: string,
-  resolveParquetUrl: () => Promise<string | undefined>,
+  resolveParquetUrl: (assetKey: string) => Promise<string | undefined>,
 ): FilterSchema | undefined {
   const sources: unknown[] = [item.properties['table:columns'], ...Object.values(item.assets ?? {}).map((a) => a['table:columns'])];
   const seen = new Set<string>();

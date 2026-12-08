@@ -17,7 +17,7 @@ import { Source, Layer, useMap, type LayerProps } from 'react-map-gl/maplibre'
 import type * as maplibregl from 'maplibre-gl'
 import type { PMTilesLayerProps, PMTilesRender } from '@/lib/types/mapping-types'
 import { convertFilter } from '@maplibre/maplibre-gl-style-spec'
-import { buildFragmentLayerSpec } from '@/lib/map/layer-utils'
+import { buildFragmentLayerSpec, zoomRangeToBounds } from '@/lib/map/layer-utils'
 import type { WfsLayerFeature } from '@/hooks/use-wfs-layer-data'
 import { labelDiff, toFeatureCollection, viewportLabelPoints, type LabelPoints } from '@/lib/map/viewport-labels'
 
@@ -34,7 +34,7 @@ interface StyleFragmentLayer {
     /** Anything else the fragment authors is carried through untouched. */
     [key: string]: unknown
 }
-interface StyleFragment { layers?: StyleFragmentLayer[] }
+export interface StyleFragment { layers?: StyleFragmentLayer[] }
 
 /** Stable source id per PMTiles layer (kept simple + greppable). */
 export function getPmtilesSourceId(layer: PMTilesLayerProps): string {
@@ -311,43 +311,50 @@ const FALLBACK_COLOR = '#9ca3af'
 const isFilterSpecification = (v: unknown): v is maplibregl.FilterSpecification =>
     typeof v === 'boolean' || (Array.isArray(v) && typeof v[0] === 'string')
 
+const CLASSIFYING_TYPES = new Set(['fill', 'line', 'circle'])
+const geometryIn = (...types: string[]): maplibregl.ExpressionSpecification => ['in', ['geometry-type'], ['literal', types]]
+
 /**
  * Features matching NO style rule draw nothing (the styles are per-rule, no catch-all). Render a
- * neutral fallback for them so data that fell through symbology is still visible. Filter = none of the
- * rule filters; if any rule is unfiltered (a real catch-all), everything is classified → skip. The
- * fallback and the styled layers are mutually exclusive by construction, so z-order never matters.
+ * neutral fallback for them so data that fell through symbology is still visible. Only fill/line/circle
+ * rules classify (labels don't); if one is unfiltered (a real catch-all), everything is classified → skip.
+ * Each fallback layer is limited to its own geometry, or circles would dot every polygon vertex.
  */
 export function buildPmtilesUnclassifiedSpecs({
-    layer, fragment, layerFilter, hidden, opacity,
+    layer, fragment, layerFilter, hidden, opacity, styleOverride,
 }: {
     layer: PMTilesLayerProps
     fragment: StyleFragment
     layerFilter?: maplibregl.FilterSpecification
     hidden?: boolean
     opacity?: number
+    styleOverride?: PMTilesStyleOverride
 }): LayerProps[] {
     const sourceId = getPmtilesSourceId(layer)
     const primaryId = getPmtilesLayerId(layer)
     const op = opacity ?? layer.opacity ?? 1
-    const styleLayers = (fragment.layers ?? []).filter(
-        l => l['source-layer'] == null || l['source-layer'] === layer.sourceLayer,
+    const ruleLayers = (fragment.layers ?? []).filter(
+        l => (l['source-layer'] == null || l['source-layer'] === layer.sourceLayer) && CLASSIFYING_TYPES.has(l.type),
     )
-    const hasCatchAll = styleLayers.some(l => !l.filter)
-    const ruleFilters = styleLayers.map(l => l.filter).filter(isFilterSpecification).map(f => convertFilter(f))
+    const hasCatchAll = ruleLayers.some(l => !l.filter)
+    const ruleFilters = ruleLayers.map(l => l.filter).filter(isFilterSpecification).map(f => convertFilter(f))
     if (hasCatchAll || ruleFilters.length === 0) return []
     const extra = [layer.featureFilter, layerFilter].filter(isFilterSpecification).map(f => convertFilter(f))
-    const filter: maplibregl.ExpressionSpecification = ['all', ['!', ['any', ...ruleFilters]], ...extra]
+    const unclassified = (geometry: maplibregl.ExpressionSpecification): maplibregl.ExpressionSpecification =>
+        ['all', geometry, ['!', ['any', ...ruleFilters]], ...extra]
     const base = {
         source: sourceId,
         'source-layer': layer.sourceLayer,
         layout: { visibility: hidden ? 'none' : 'visible' },
-        filter,
         metadata: { title: layer.title, pmtilesLayer: true, pmtilesSourceId: sourceId, unclassified: true },
+        ...zoomRangeToBounds(layer.visibleZoomRange),
     } satisfies Partial<LayerProps>
+    const polygons = geometryIn('Polygon', 'MultiPolygon')
     return [
-        { ...base, id: `${primaryId}-unclassified-fill`, type: 'fill', paint: { 'fill-color': FALLBACK_COLOR, 'fill-opacity': 0.25 * op } },
-        { ...base, id: `${primaryId}-unclassified-line`, type: 'line', paint: { 'line-color': FALLBACK_COLOR, 'line-width': 1, 'line-opacity': op } },
-        { ...base, id: `${primaryId}-unclassified-circle`, type: 'circle', paint: { 'circle-color': FALLBACK_COLOR, 'circle-radius': 3, 'circle-opacity': 0.6 * op } },
+        // The dynamic fill override already paints every polygon.
+        ...(styleOverride?.fillColor ? [] : [{ ...base, id: `${primaryId}-unclassified-fill`, type: 'fill', filter: unclassified(polygons), paint: { 'fill-color': FALLBACK_COLOR, 'fill-opacity': 0.25 * op } } satisfies LayerProps]),
+        { ...base, id: `${primaryId}-unclassified-line`, type: 'line', filter: unclassified(geometryIn('LineString', 'MultiLineString', 'Polygon', 'MultiPolygon')), paint: { 'line-color': FALLBACK_COLOR, 'line-width': 1, 'line-opacity': op } },
+        { ...base, id: `${primaryId}-unclassified-circle`, type: 'circle', filter: unclassified(geometryIn('Point', 'MultiPoint')), paint: { 'circle-color': FALLBACK_COLOR, 'circle-radius': 3, 'circle-opacity': 0.6 * op } },
     ]
 }
 
@@ -419,7 +426,7 @@ export function PMTilesLayerSource({
 
     const specs = [
         ...buildPmtilesLayerSpecs({ layer, fragment, layerFilter, hidden, opacity, styleOverride }),
-        ...(layer.unclassifiedFallback ? buildPmtilesUnclassifiedSpecs({ layer, fragment, layerFilter, hidden, opacity }) : []),
+        ...(layer.unclassifiedFallback ? buildPmtilesUnclassifiedSpecs({ layer, fragment, layerFilter, hidden, opacity, styleOverride }) : []),
     ]
     const isLabel = (spec: LayerProps) => 'source' in spec && spec.source === labelSourceId
     const labelSpecs = specs.filter(isLabel)

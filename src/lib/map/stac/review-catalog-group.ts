@@ -92,7 +92,10 @@ export function reviewCatalogGroup(
       }));
       base.pmtilesUrl = key;
       base.unclassifiedFallback = true;
-      base.filterSchema = filterSchemaForItem(item, title, async () => itemParquetHref(await freshItem(item.id)));
+      base.filterSchema = filterSchemaForItem(item, title, async (assetKey) => {
+        const fresh = await freshItem(item.id);
+        return assetKey === 'data' ? itemParquetHref(fresh) : fresh?.assets[assetKey]?.href;
+      });
       layers.push(base);
     } catch {
       // no PMTiles asset on this item — not mappable, skip

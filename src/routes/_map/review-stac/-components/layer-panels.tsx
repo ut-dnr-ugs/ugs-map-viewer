@@ -4,7 +4,7 @@
  * `vector_symbology` param) picks the displacement type, scoping the InSAR analytics to it.
  */
 import type { ReactNode } from 'react';
-import type { FilterSpecification } from 'maplibre-gl';
+import type { ExpressionSpecification } from 'maplibre-gl';
 import type { GeoJsonProperties } from 'geojson';
 import type { PMTilesLayerProps } from '@/lib/types/mapping-types';
 import { FeatureComments } from '@/components/review/feature-comments';
@@ -105,7 +105,7 @@ export function FeatureCommentsForPopup({ layerTitle, properties }: {
 }
 
 /** Map filter for the displacement layer: the InSAR panel's expression for the active type. */
-export function useDisplacementFilterOverride(): Record<string, FilterSpecification> {
+export function useDisplacementFilterOverride(): Record<string, ExpressionSpecification> {
   const layers = useGetLayerConfigsData('review-stac') ?? [];
   const layer = flattenLeaves(layers, isPMTilesLayer).find((l) => l.stacItemId === DISPLACEMENT_ITEM_ID);
   const expr = useDisplacementVectorFilter(useActiveType(layer));

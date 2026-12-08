@@ -83,7 +83,7 @@ export interface FilterSchema {
     /** Set to source options/extents from the STAC geoparquet instead of `tableUrl`. */
     stacItemId?: string;
     /** Resolves the geoparquet URL when the item isn't in the public STAC index (e.g. the review catalog). */
-    resolveParquetUrl?: () => Promise<string | undefined>;
+    resolveParquetUrl?: (assetKey: string) => Promise<string | undefined>;
     /** Ordered field list. Renders top-to-bottom in the UI. */
     fields: FilterFieldKind[];
 }

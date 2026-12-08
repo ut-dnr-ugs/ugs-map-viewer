@@ -11,7 +11,7 @@ export const useSchemaParquetUrl = (schema: FilterSchema, assetKey: string = 'da
         queryKey: ['schema-parquet-url', stacItemId, assetKey, resolver ? 'resolver' : 'stac'],
         queryFn: async () => {
             if (!stacItemId) return null;
-            const href = resolver ? await resolver() : await fetchStacAssetHref(stacItemId, assetKey);
+            const href = resolver ? await resolver(assetKey) : await fetchStacAssetHref(stacItemId, assetKey);
             return href ?? null;
         },
         enabled: !!stacItemId,
