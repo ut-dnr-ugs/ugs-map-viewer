@@ -157,7 +157,7 @@ function LayerLegend({ url, layerName, showUnitDescriptions, units }: LayerLegen
     return (
         <div className="space-y-3">
             <h4 className="font-semibold">{layerName}</h4>
-            <div className="report-card border rounded-lg overflow-hidden">
+            <div className="border rounded-lg overflow-hidden">
                 <Table>
                     <TableHeader className="bg-muted">
                         <TableRow>
@@ -248,7 +248,7 @@ function CustomLegendRenderer({ items, layerName }: CustomLegendRendererProps) {
     return (
         <div className="space-y-3">
             <h4 className="font-semibold">{layerName}</h4>
-            <div className="report-card border rounded-lg overflow-hidden">
+            <div className="border rounded-lg overflow-hidden">
                 <Table>
                     <TableHeader className="bg-muted">
                         <TableRow>
