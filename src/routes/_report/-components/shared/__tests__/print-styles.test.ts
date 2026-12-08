@@ -14,10 +14,18 @@ function ruleAppliesTo(node: ChildNode, medium: 'print' | 'screen'): boolean {
     while (current) {
         if (current.type === 'atrule' && (current as AtRule).name.toLowerCase() === 'media') {
             const params = (current as AtRule).params.toLowerCase();
+            const isNegated = params.includes('not');
             const hasPrint = /\bprint\b/.test(params);
             const hasScreen = /\bscreen\b/.test(params);
-            if (medium === 'print' && hasScreen && !hasPrint) return false;
-            if (medium === 'screen' && hasPrint && !hasScreen) return false;
+
+            if (medium === 'print') {
+                if (hasPrint && isNegated) return false;
+                if (!hasPrint && hasScreen && !isNegated) return false;
+            }
+            if (medium === 'screen') {
+                if (hasScreen && isNegated) return false;
+                if (!hasScreen && hasPrint && !isNegated) return false;
+            }
         }
         current = current.parent;
     }
@@ -27,12 +35,13 @@ function ruleAppliesTo(node: ChildNode, medium: 'print' | 'screen'): boolean {
 function effectiveDecls(css: string, targetSelector: string, medium: 'print' | 'screen'): Record<string, string> {
     const root = postcss.parse(css);
     const decls: Record<string, string> = {};
+    const normalize = (s: string) => s.trim().replace(/\s+/g, ' ').replace(/'/g, '"');
 
     root.walkRules((rule: Rule) => {
         if (!ruleAppliesTo(rule, medium)) return;
 
-        const selectors = rule.selectors.map((s) => s.trim().replace(/\s+/g, ' '));
-        if (!selectors.includes(targetSelector)) return;
+        const normalizedSelectors = rule.selectors.map(normalize);
+        if (!normalizedSelectors.includes(normalize(targetSelector))) return;
 
         rule.walkDecls((decl) => {
             decls[decl.prop.toLowerCase()] = decl.value.trim();
