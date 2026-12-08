@@ -44,42 +44,46 @@
     --sidebar-ring: 215 49% 50%;
   }
 
-  .dark {
-    --background: 0 0% 12%;
-    --foreground: 0 0% 96%;
-    --card: 0 0% 16%;
-    --card-foreground: 0 0% 96%;
-    --popover: 0 0% 16%;
-    --popover-foreground: 0 0% 96%;
-    --primary: 20 73% 59%; /* Creamsicle orange #e37d49: 5.75:1 on dark (WCAG AA accessible) */
-    --primary-foreground: 0 0% 10%;
-    --header-title: 0 0% 96%; /* UDS near-white */
-    --utah-blue: 222 70% 64%;
-    --utah-blue-foreground: 0 0% 10%;
-    --secondary: 0 0% 22%;
-    --secondary-foreground: 0 0% 96%;
-    --muted: 0 0% 20%;
-    --muted-foreground: 0 0% 68%;
-    --accent: 0 0% 24%;
-    --accent-foreground: 0 0% 96%;
-    --gold: 41 50% 52%;
-    --gold-foreground: 0 0% 10%;
-    --destructive: 0 72% 66%; /* 4.6:1 on popovers; the UDS tone read 3.8:1 */
-    --destructive-foreground: 0 0% 10%;
-    --border: 0 0% 28%;
-    --input: 0 0% 28%;
-    --ring: 20 73% 59%;
-    --link: 20 73% 59%; /* Creamsicle orange #e37d49: 5.75:1 on dark */
-    --chart-1: 20 73% 59%;
-    color-scheme: dark; /* changing the scrollbar color */
-    --sidebar-background: 0 0% 14%;
-    --sidebar-foreground: 0 0% 96%;
-    --sidebar-primary: 20 73% 59%;
-    --sidebar-primary-foreground: 0 0% 10%;
-    --sidebar-accent: 0 0% 24%;
-    --sidebar-accent-foreground: 0 0% 96%;
-    --sidebar-border: 0 0% 28%;
-    --sidebar-ring: 20 73% 59%;
+  /* Screen only: `.dark` stays on <html> when printing, and dark tokens on white paper
+     print black margins and near-invisible text. */
+  @media screen {
+    .dark {
+      --background: 0 0% 12%;
+      --foreground: 0 0% 96%;
+      --card: 0 0% 16%;
+      --card-foreground: 0 0% 96%;
+      --popover: 0 0% 16%;
+      --popover-foreground: 0 0% 96%;
+      --primary: 20 73% 59%; /* Creamsicle orange #e37d49: 5.75:1 on dark (WCAG AA accessible) */
+      --primary-foreground: 0 0% 10%;
+      --header-title: 0 0% 96%; /* UDS near-white */
+      --utah-blue: 222 70% 64%;
+      --utah-blue-foreground: 0 0% 10%;
+      --secondary: 0 0% 22%;
+      --secondary-foreground: 0 0% 96%;
+      --muted: 0 0% 20%;
+      --muted-foreground: 0 0% 68%;
+      --accent: 0 0% 24%;
+      --accent-foreground: 0 0% 96%;
+      --gold: 41 50% 52%;
+      --gold-foreground: 0 0% 10%;
+      --destructive: 0 72% 66%; /* 4.6:1 on popovers; the UDS tone read 3.8:1 */
+      --destructive-foreground: 0 0% 10%;
+      --border: 0 0% 28%;
+      --input: 0 0% 28%;
+      --ring: 20 73% 59%;
+      --link: 20 73% 59%; /* Creamsicle orange #e37d49: 5.75:1 on dark */
+      --chart-1: 20 73% 59%;
+      color-scheme: dark; /* changing the scrollbar color */
+      --sidebar-background: 0 0% 14%;
+      --sidebar-foreground: 0 0% 96%;
+      --sidebar-primary: 20 73% 59%;
+      --sidebar-primary-foreground: 0 0% 10%;
+      --sidebar-accent: 0 0% 24%;
+      --sidebar-accent-foreground: 0 0% 96%;
+      --sidebar-border: 0 0% 28%;
+      --sidebar-ring: 20 73% 59%;
+    }
   }
 
   /* styles.css */
@@ -119,21 +123,27 @@
   }
 }
 
-/* #root owns the whole viewport: the app bar is ours, not the design system's. */
 html,
 body {
   margin: 0;
-  height: 100dvh; /* dvh = correct viewport on mobile (excludes URL bar) */
   width: 100%;
-  overflow: hidden;
 }
-body > #root {
-  height: 100%;
-  position: relative;
-  /* #root owns the viewport and must never be a scroll container: overflow: clip keeps it
-     non-scrollable even to focus()/scrollIntoView on off-screen content (a filter radio, the
-     tour), which would otherwise scroll the whole shell and strand the footer. */
-  overflow: clip;
+
+/* #root owns the whole viewport on screen; scoped out of print so multi-page reports paginate. */
+@media screen {
+  html,
+  body {
+    height: 100dvh; /* dvh = correct viewport on mobile (excludes URL bar) */
+    overflow: hidden;
+  }
+  body > #root {
+    height: 100%;
+    position: relative;
+    /* #root owns the viewport and must never be a scroll container: overflow: clip keeps it
+       non-scrollable even to focus()/scrollIntoView on off-screen content (a filter radio, the
+       tour), which would otherwise scroll the whole shell and strand the footer. */
+    overflow: clip;
+  }
 }
 
 @media print {
