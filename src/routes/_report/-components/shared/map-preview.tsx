@@ -385,7 +385,7 @@ export function MapPreview({
 
     if (imageDataUrl) {
         return (
-            <div className="relative overflow-hidden shadow-sm print-map-container rounded-lg border">
+            <div className="relative overflow-hidden shadow-sm print-map-container report-card rounded-lg border">
                 {title && (
                     <div className="bg-muted px-4 py-2 flex justify-between items-center border-b">
                         <span className="font-semibold text-sm">{title}</span>
@@ -407,7 +407,7 @@ export function MapPreview({
     }
 
     return (
-        <div ref={containerRef} className="relative border rounded-lg overflow-hidden shadow-sm">
+        <div ref={containerRef} className="report-card relative border rounded-lg overflow-hidden shadow-sm">
             <div className="relative overflow-hidden" style={{ height: `${height}px` }}>
                 {isLoading && (
                     <div className="absolute inset-0 bg-muted flex items-center justify-center z-10">
