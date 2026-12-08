@@ -24,7 +24,7 @@ export function ReportLayout({
                 {header}
             </Layout.Header>
 
-            <Layout.Body className="overflow-y-auto" data-report>
+            <Layout.Body className="overflow-y-auto">
                 {/* Hero Section */}
                 <div className="bg-gradient-to-br from-primary/10 to-primary/5 border-b print:hidden">
                     {hero}

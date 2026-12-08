@@ -238,16 +238,21 @@
     page-break-inside: avoid !important;
   }
 
-  /* Compact layout spacing for print so overview sections fit on single pages */
+  /* Compact layout spacing for print so overview sections fit on single pages.
+     [data-report] sits on the react-to-print root, so match it as well as its descendants. */
+  [data-report].space-y-12 > :not([hidden]) ~ :not([hidden]),
   [data-report] .space-y-12 > :not([hidden]) ~ :not([hidden]) {
     margin-top: 1rem !important;
   }
+  [data-report].space-y-8 > :not([hidden]) ~ :not([hidden]),
   [data-report] .space-y-8 > :not([hidden]) ~ :not([hidden]) {
     margin-top: 0.75rem !important;
   }
+  [data-report].space-y-6 > :not([hidden]) ~ :not([hidden]),
   [data-report] .space-y-6 > :not([hidden]) ~ :not([hidden]) {
     margin-top: 0.5rem !important;
   }
+  [data-report].space-y-4 > :not([hidden]) ~ :not([hidden]),
   [data-report] .space-y-4 > :not([hidden]) ~ :not([hidden]) {
     margin-top: 0.35rem !important;
   }
