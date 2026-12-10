@@ -33,14 +33,16 @@ export const initDuckDB = async (): Promise<duckdb.AsyncDuckDB> => {
             dbInstance = db;
             return db;
         } catch (e) {
-            // A failed init must not stick: drop the worker so the next call retries.
             worker.terminate();
-            dbPromise = null;
             throw e;
         } finally {
             URL.revokeObjectURL(workerUrl);
         }
     })();
+    // A failed init must not stick, or DuckDB stays broken until reload. The identity check
+    // stops a stale failure from clearing a newer retry.
+    const pending = dbPromise;
+    pending.catch(() => { if (dbPromise === pending) dbPromise = null; });
 
     return dbPromise;
 };
