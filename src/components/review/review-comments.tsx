@@ -4,7 +4,7 @@
  * hang off. Renders nothing without an IAP identity (`/whoami`).
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useWhoami } from '@/hooks/use-whoami';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';

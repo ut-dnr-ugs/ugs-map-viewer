@@ -1,3 +1,4 @@
+import type { ComponentType } from 'react'
 import { House, Info as InfoIcon, Layers as LayersIcon, MessageSquare, Settings } from 'lucide-react'
 import Info from '@/components/sidebar/info'
 import MapConfigurations from '@/routes/_map/hazards-review/-components/sidebar/map-configurations/map-configurations'
@@ -9,7 +10,7 @@ export interface NavLink {
   label?: string
   href?: string
   icon: JSX.Element
-  component?: React.ComponentType
+  component?: ComponentType
   componentPath?: string
 }
 
