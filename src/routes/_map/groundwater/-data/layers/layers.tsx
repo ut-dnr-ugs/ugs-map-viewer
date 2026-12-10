@@ -1,21 +1,17 @@
 import {
     GROUNDWATER_LOGS_BASE_URL,
-    GROUNDWATER_POSTGREST_URL,
-    GROUNDWATER_WORKSPACE,
-    PROD_GEOSERVER_URL,
 } from "@/lib/constants";
-import { LayerProps, PMTilesLayerProps, WMSLayerProps } from "@/lib/types/mapping-types";
+import { LayerProps, PMTilesLayerProps } from "@/lib/types/mapping-types";
 
 // ============================================================================
 // Groundwater Monitoring Portal Layers
 //
-// MIGRATION PATH TO UGS DATA WAREHOUSE:
-// Well & Spring Locations migrated to STAC PMTiles: `gw_monitoring_locations`
-// with STAC-backed related table `gw_reading`.
-// Remaining tasks:
-// - Migrate `siteAreasWMSConfig` (`ugs_gw_sites`) to warehouse STAC item.
-// - In `relatedTables`, replace PostgREST endpoints with STAC assets
-//   (`ugs_ngwmn_lithology`, `ugs_gw_notes`, `ugs_gw_manualdata`) once ingested.
+// Both groundwater portal layers are now migrated to STAC PMTiles:
+// 1. `gw_monitoring_locations` (Well & Spring Locations)
+// 2. `gw_sites` (Groundwater Project Study Areas / Site Areas)
+//
+// NOTE: Related tables are detached until all related tables are ingested into
+// the UGS data warehouse lakehouse.
 // ============================================================================
 
 /**
@@ -28,8 +24,11 @@ export const formatDate = (v: unknown): string => {
     return isNaN(d.getTime()) ? String(v) : d.toLocaleDateString(undefined, { timeZone: 'UTC' });
 };
 
-const createLogLinkTransform = (label: string) => (value: string) => {
-    const clean = value.startsWith('/') ? value.slice(1) : value;
+const createLogLinkTransform = (label: string) => (value: unknown) => {
+    if (!value || typeof value !== 'string') return [];
+    const trimmed = value.trim();
+    if (!trimmed) return [];
+    const clean = trimmed.startsWith('/') ? trimmed.slice(1) : trimmed;
     const href = clean.startsWith('http://') || clean.startsWith('https://')
         ? clean
         : `${GROUNDWATER_LOGS_BASE_URL}/${clean.split('/').map(encodeURIComponent).join('/')}`;
@@ -41,29 +40,6 @@ export const monitoringLocationsLayerName = 'gw_monitoring_locations';
 export const monitoringLocationsTitle = 'Well & Spring Locations';
 export const monitoringLocationsWMSTitle = monitoringLocationsTitle;
 
-const defaultMonitoringLocationsStyle = `data:application/json;base64,${btoa(JSON.stringify({
-    layers: [
-        {
-            id: `${monitoringLocationsLayerName}-circle`,
-            type: 'circle',
-            'source-layer': monitoringLocationsLayerName,
-            paint: {
-                'circle-color': '#0284c7',
-                'circle-radius': [
-                    'interpolate',
-                    ['linear'],
-                    ['zoom'],
-                    6, 3,
-                    10, 5,
-                    14, 8,
-                ],
-                'circle-stroke-color': '#ffffff',
-                'circle-stroke-width': 1.5,
-            },
-        },
-    ],
-}))}`;
-
 export const monitoringLocationsConfig: PMTilesLayerProps = {
     type: 'pmtiles',
     stacItemId: monitoringLocationsLayerName,
@@ -74,20 +50,6 @@ export const monitoringLocationsConfig: PMTilesLayerProps = {
     visible: true,
     sourceAgency: 'Utah Geological Survey',
     sourceUrl: 'https://gwportal.geology.utah.gov/',
-    renders: [
-        {
-            id: 'default',
-            title: 'Well & Spring Locations',
-            styleUrl: defaultMonitoringLocationsStyle,
-            legend: [
-                {
-                    label: 'Well & Spring Location',
-                    color: '#0284c7',
-                    stroke: '#ffffff',
-                },
-            ],
-        },
-    ],
     sublayers: [
         {
             name: monitoringLocationsLayerName,
@@ -125,76 +87,6 @@ export const monitoringLocationsConfig: PMTilesLayerProps = {
                     transform: createLogLinkTransform('Development Log'),
                 },
             },
-            relatedTables: [
-                {
-                    // Continuous transducer readings from warehouse related asset
-                    fieldLabel: 'Transducer Readings',
-                    stacAsset: 'gw_reading',
-                    targetField: 'locationid',
-                    matchingField: 'monitoring_locationid',
-                    displayAs: 'table',
-                    displayFields: [
-                        { field: 'readingdate', label: 'Date', transform: formatDate },
-                        { field: 'waterelevation', label: 'Water Elev (ft)', format: 'number' },
-                        { field: 'measureddtw', label: 'Depth to Water (ft)', format: 'number' },
-                        { field: 'conductivity', label: 'Conductivity (µS/cm)', format: 'number' },
-                        { field: 'temperature', label: 'Temperature (°C)', format: 'number' },
-                    ],
-                    sortBy: 'readingdate',
-                    sortDirection: 'desc',
-                },
-                {
-                    // Lithology intervals per location
-                    fieldLabel: 'Lithology',
-                    url: `${GROUNDWATER_POSTGREST_URL}/ugs_ngwmn_lithology`,
-                    targetField: 'locationid',
-                    matchingField: 'siteno',
-                    headers: { 'Accept': 'application/json' },
-                    displayAs: 'table',
-                    displayFields: [
-                        { field: 'lithologydepthfrom', label: 'From (ft)', format: 'number' },
-                        { field: 'lithologydepthto', label: 'To (ft)', format: 'number' },
-                        { field: 'lithologydescription', label: 'Description' },
-                        { field: 'observationmethod', label: 'Observation Method' },
-                    ],
-                    sortBy: 'lithologydepthfrom',
-                    sortDirection: 'asc',
-                },
-                {
-                    // Field notes per location
-                    fieldLabel: 'Field Notes',
-                    url: `${GROUNDWATER_POSTGREST_URL}/ugs_gw_notes`,
-                    targetField: 'altlocationid',
-                    matchingField: 'typeid',
-                    headers: { 'Accept': 'application/json' },
-                    displayAs: 'outline',
-                    displayFields: [
-                        { field: 'datetime', label: 'Date', transform: formatDate },
-                        { field: 'note', label: 'Note' },
-                    ],
-                    sortBy: 'datetime',
-                    sortDirection: 'desc',
-                },
-                {
-                    // Manual periodic water level & conductivity measurements
-                    fieldLabel: 'Water Level Measurements',
-                    url: `${GROUNDWATER_POSTGREST_URL}/ugs_gw_manualdata`,
-                    targetField: 'altlocationid',
-                    matchingField: 'locationid',
-                    headers: { 'Accept': 'application/json' },
-                    displayAs: 'table',
-                    displayFields: [
-                        { field: 'readingdate', label: 'Date', transform: formatDate },
-                        { field: 'waterelevation', label: 'Water Elev (ft)', format: 'number' },
-                        { field: 'dtwbelowcasing', label: 'Depth to Water (ft)', format: 'number' },
-                        { field: 'conductivity', label: 'Conductivity (µS/cm)', format: 'number' },
-                        { field: 'datastatus', label: 'Status' },
-                        { field: 'measureby', label: 'Measured By' },
-                    ],
-                    sortBy: 'readingdate',
-                    sortDirection: 'desc',
-                },
-            ],
         },
     ],
 };
@@ -202,21 +94,22 @@ export const monitoringLocationsConfig: PMTilesLayerProps = {
 export const monitoringLocationsWMSConfig = monitoringLocationsConfig;
 
 // --- Site Areas (Groundwater Project Study Areas / Basins) ---
-export const siteAreasLayerName = 'ugs_gw_sites';
+export const siteAreasLayerName = 'gw_sites';
 export const siteAreasTitle = 'Site Areas';
 
-export const siteAreasWMSConfig: WMSLayerProps = {
-    type: 'wms',
-    url: `${PROD_GEOSERVER_URL}/wms`,
+export const siteAreasConfig: PMTilesLayerProps = {
+    type: 'pmtiles',
+    stacItemId: siteAreasLayerName,
+    pmtilesUrl: '',
+    sourceLayer: siteAreasLayerName,
     title: siteAreasTitle,
     opacity: 0.7,
     visible: true,
-    crs: 'EPSG:3857',
     sourceAgency: 'Utah Geological Survey',
     sourceUrl: 'https://gwportal.geology.utah.gov/',
     sublayers: [
         {
-            name: `${GROUNDWATER_WORKSPACE}:${siteAreasLayerName}`,
+            name: siteAreasLayerName,
             popupEnabled: true,
             queryable: true,
             popupFields: {
@@ -229,37 +122,26 @@ export const siteAreasWMSConfig: WMSLayerProps = {
             },
             linkFields: {
                 linkadditionalinfo: {
-                    transform: (value: string) => {
-                        const href = value.startsWith('http://') || value.startsWith('https://')
-                            ? value
-                            : `https://${value.startsWith('/') ? value.slice(1) : value}`;
+                    transform: (value: unknown) => {
+                        if (!value || typeof value !== 'string') return [];
+                        const trimmed = value.trim();
+                        if (!trimmed) return [];
+                        const href = trimmed.startsWith('http://') || trimmed.startsWith('https://')
+                            ? trimmed
+                            : `https://${trimmed.startsWith('/') ? trimmed.slice(1) : trimmed}`;
                         return [{ label: 'Additional Information', href }];
                     },
                 },
             },
-            relatedTables: [
-                {
-                    fieldLabel: 'Site Notes',
-                    url: `${GROUNDWATER_POSTGREST_URL}/ugs_gw_notes`,
-                    targetField: 'siteid',
-                    matchingField: 'typeid',
-                    headers: { 'Accept': 'application/json' },
-                    displayAs: 'outline',
-                    displayFields: [
-                        { field: 'datetime', label: 'Date', transform: formatDate },
-                        { field: 'note', label: 'Note' },
-                    ],
-                    sortBy: 'datetime',
-                    sortDirection: 'desc',
-                },
-            ],
         },
     ],
 };
 
+export const siteAreasWMSConfig = siteAreasConfig;
+
 const layersConfig: LayerProps[] = [
     monitoringLocationsConfig,
-    siteAreasWMSConfig,
+    siteAreasConfig,
 ];
 
 export default layersConfig;

@@ -7,7 +7,7 @@ import layersConfig, {
     siteAreasLayerName,
     formatDate,
 } from '../layers';
-import type { PMTilesLayerProps, WMSLayerProps } from '@/lib/types/mapping-types';
+import type { PMTilesLayerProps } from '@/lib/types/mapping-types';
 
 describe('groundwater layer configuration', () => {
     describe('formatDate helper', () => {
@@ -49,47 +49,12 @@ describe('groundwater layer configuration', () => {
             expect(sublayer?.name).toBe(monitoringLocationsLayerName);
         });
 
-        it('has popups and related tables configured', () => {
+        it('has popups and link fields configured with detached related tables', () => {
             const sublayer = locationsLayer?.sublayers?.[0];
             expect(sublayer?.popupEnabled).toBe(true);
             expect(sublayer?.queryable).toBe(true);
             expect(sublayer?.popupFields?.['Location Name']?.field).toBe('locationname');
             expect(sublayer?.popupFields?.['Location ID']?.field).toBe('locationid');
-
-            const related = sublayer?.relatedTables;
-            expect(related).toBeDefined();
-            expect(related?.length).toBe(4);
-
-            const transducer = related?.find(r => r.fieldLabel === 'Transducer Readings');
-            expect(transducer).toBeDefined();
-            expect(transducer?.stacAsset).toBe('gw_reading');
-            expect(transducer?.targetField).toBe('locationid');
-            expect(transducer?.matchingField).toBe('monitoring_locationid');
-            expect(transducer?.displayAs).toBe('table');
-            const transducerDateField = transducer?.displayFields?.find(f => f.field === 'readingdate');
-            expect(transducerDateField?.transform).toBe(formatDate);
-
-            const lithology = related?.find(r => r.fieldLabel === 'Lithology');
-            expect(lithology).toBeDefined();
-            expect(lithology?.displayAs).toBe('table');
-            expect(lithology?.targetField).toBe('locationid');
-            expect(lithology?.matchingField).toBe('siteno');
-
-            const notes = related?.find(r => r.fieldLabel === 'Field Notes');
-            expect(notes).toBeDefined();
-            expect(notes?.displayAs).toBe('outline');
-            expect(notes?.targetField).toBe('altlocationid');
-            expect(notes?.matchingField).toBe('typeid');
-            const noteDateField = notes?.displayFields?.find(f => f.field === 'datetime');
-            expect(noteDateField?.transform).toBe(formatDate);
-
-            const waterLevels = related?.find(r => r.fieldLabel === 'Water Level Measurements');
-            expect(waterLevels).toBeDefined();
-            expect(waterLevels?.displayAs).toBe('table');
-            expect(waterLevels?.targetField).toBe('altlocationid');
-            expect(waterLevels?.matchingField).toBe('locationid');
-            const readingDateField = waterLevels?.displayFields?.find(f => f.field === 'readingdate');
-            expect(readingDateField?.transform).toBe(formatDate);
 
             const linkFields = sublayer?.linkFields;
             expect(linkFields).toBeDefined();
@@ -98,21 +63,27 @@ describe('groundwater layer configuration', () => {
             expect(linkFields?.linkdevelopmentlog).toBeDefined();
             const geoRes = linkFields?.linkgeophysicallog?.transform?.('geophysical_logs/PW12-multi.pdf', {});
             expect(geoRes?.[0]?.href).toContain('groundwater/logs/geophysical_logs/PW12-multi.pdf');
+            expect(linkFields?.linkgeophysicallog?.transform?.(null, {})).toEqual([]);
+            expect(linkFields?.linkgeophysicallog?.transform?.('', {})).toEqual([]);
         });
     });
 
     describe('Site Areas layer', () => {
         const siteAreasLayer = layersConfig.find(
-            (l): l is WMSLayerProps => l.type === 'wms' && l.title === siteAreasTitle
+            (l): l is PMTilesLayerProps => l.type === 'pmtiles' && l.title === siteAreasTitle
         );
 
-        it('is configured as WMS with GeoServer groundwater workspace', () => {
+        it('is configured as PMTiles backed by STAC item gw_sites', () => {
             expect(siteAreasLayer).toBeDefined();
+            expect(siteAreasLayer?.type).toBe('pmtiles');
+            expect(siteAreasLayer?.stacItemId).toBe(siteAreasLayerName);
+            expect(siteAreasLayer?.sourceLayer).toBe(siteAreasLayerName);
+            expect(siteAreasLayer?.stacItemId).toBe('gw_sites');
             const sublayer = siteAreasLayer?.sublayers?.[0];
-            expect(sublayer?.name).toBe(`groundwater:${siteAreasLayerName}`);
+            expect(sublayer?.name).toBe(siteAreasLayerName);
         });
 
-        it('has popup fields, site notes, and link fields configured', () => {
+        it('has popup fields and link fields configured with detached related tables', () => {
             const sublayer = siteAreasLayer?.sublayers?.[0];
             expect(sublayer?.popupEnabled).toBe(true);
             expect(sublayer?.popupFields?.['Site Name']?.field).toBe('name');
@@ -122,13 +93,8 @@ describe('groundwater layer configuration', () => {
             expect(linkFields?.linkadditionalinfo).toBeDefined();
             const addRes = linkFields?.linkadditionalinfo?.transform?.('geology.utah.gov/online/pi/pi-88.pdf', {});
             expect(addRes?.[0]?.href).toBe('https://geology.utah.gov/online/pi/pi-88.pdf');
-
-            const notes = sublayer?.relatedTables?.find(r => r.fieldLabel === 'Site Notes');
-            expect(notes).toBeDefined();
-            expect(notes?.targetField).toBe('siteid');
-            expect(notes?.matchingField).toBe('typeid');
-            const siteDateField = notes?.displayFields?.find(f => f.field === 'datetime');
-            expect(siteDateField?.transform).toBe(formatDate);
+            expect(linkFields?.linkadditionalinfo?.transform?.(null, {})).toEqual([]);
+            expect(linkFields?.linkadditionalinfo?.transform?.('', {})).toEqual([]);
         });
     });
 });
