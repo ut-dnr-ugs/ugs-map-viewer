@@ -4,17 +4,20 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import type { ExtendedFeature } from '@/components/maps/popups/types';
-import { NO_IMAGE_PLACEHOLDER, getGroundwaterImageUrl } from './groundwater-image-utils';
+import {
+    NO_IMAGE_PLACEHOLDER,
+    getGroundwaterImageUrl,
+    getGroundwaterFirebaseUrl,
+} from './groundwater-image-utils';
 
 interface GroundwaterFeatureImageProps {
     feature: ExtendedFeature;
 }
 
 /**
- * Displays a monitoring location or site area photo at the top of the feature card,
- * above the 'Zoom to Feature' button. If a monitoring location does not have a photo
- * or if loading fails, it displays the official UGS 'No Image Available' placeholder
- * matching the legacy Groundwater Monitoring Portal.
+ * Displays a monitoring location or site area photo inside the Site Details card.
+ * Tries the maps-assets CDN endpoint first, then falls back to Firebase Storage,
+ * and finally to the official UGS 'No Image Available' placeholder.
  */
 export function GroundwaterFeatureImage({ feature }: GroundwaterFeatureImageProps) {
     const rawPath = (feature?.properties?.imagepath ?? feature?.properties?.imagePath ?? feature?.properties?.ImagePath) as unknown;
@@ -26,12 +29,11 @@ export function GroundwaterFeatureImage({ feature }: GroundwaterFeatureImageProp
         feature?.properties?.altlocationid
     );
 
+    const primaryUrl = useMemo(() => getGroundwaterImageUrl(rawPath), [rawPath]);
+    const firebaseUrl = useMemo(() => getGroundwaterFirebaseUrl(rawPath), [rawPath]);
     const fallbackUrl = useMemo(() => getGroundwaterImageUrl(NO_IMAGE_PLACEHOLDER), []);
-    const initialUrl = useMemo(() => {
-        const photoUrl = getGroundwaterImageUrl(rawPath);
-        if (photoUrl) return photoUrl;
-        return isMonitoringLocation ? fallbackUrl : null;
-    }, [rawPath, isMonitoringLocation, fallbackUrl]);
+
+    const initialUrl = primaryUrl || (isMonitoringLocation ? fallbackUrl : null);
 
     const [currentUrl, setCurrentUrl] = useState<string | null>(initialUrl);
     const [loaded, setLoaded] = useState(false);
@@ -43,13 +45,13 @@ export function GroundwaterFeatureImage({ feature }: GroundwaterFeatureImageProp
     const isPlaceholder = currentUrl === fallbackUrl;
 
     const locationName = String(
-        feature.properties?.locationname ||
-        feature.properties?.name ||
-        feature.properties?.locationid ||
+        feature?.properties?.locationname ||
+        feature?.properties?.name ||
+        feature?.properties?.locationid ||
         'Monitoring Location'
     );
-    const description = feature.properties?.locationdesc || feature.properties?.sitedescription
-        ? String(feature.properties?.locationdesc || feature.properties?.sitedescription)
+    const description = feature?.properties?.locationdesc || feature?.properties?.sitedescription
+        ? String(feature?.properties?.locationdesc || feature?.properties?.sitedescription)
         : undefined;
 
     return (
@@ -73,12 +75,18 @@ export function GroundwaterFeatureImage({ feature }: GroundwaterFeatureImageProp
                     aria-label={isPlaceholder ? locationName : `Enlarge photo of ${locationName}`}
                 >
                     <img
+                        ref={(el) => {
+                            if (el && el.complete && el.naturalWidth > 0 && !loaded) {
+                                setLoaded(true);
+                            }
+                        }}
                         src={currentUrl}
                         alt={locationName}
                         onLoad={() => setLoaded(true)}
                         onError={() => {
-                            if (!isPlaceholder && fallbackUrl && currentUrl !== fallbackUrl) {
-                                setLoaded(false);
+                            if (currentUrl === primaryUrl && firebaseUrl) {
+                                setCurrentUrl(firebaseUrl);
+                            } else if (fallbackUrl && currentUrl !== fallbackUrl && isMonitoringLocation) {
                                 setCurrentUrl(fallbackUrl);
                             } else {
                                 setError(true);
