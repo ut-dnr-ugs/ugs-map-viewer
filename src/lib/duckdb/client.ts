@@ -21,13 +21,29 @@ export const initDuckDB = async (): Promise<duckdb.AsyncDuckDB> => {
         const workerUrl = URL.createObjectURL(
             new Blob([`importScripts("${bundle.mainWorker}");`], { type: 'text/javascript' }),
         );
-        const worker = new Worker(workerUrl);
-        const db = new duckdb.AsyncDuckDB(new duckdb.ConsoleLogger(), worker);
-        await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
-        URL.revokeObjectURL(workerUrl);
-        dbInstance = db;
-        return db;
+        let worker: Worker | undefined;
+        try {
+            worker = new Worker(workerUrl);
+            const db = new duckdb.AsyncDuckDB(new duckdb.ConsoleLogger(), worker);
+            await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
+            // Without open() the worker downloads whole files on every read (363 MB for one
+            // gw_reading lookup). Range-only: a server without range support fails instead.
+            await db.open({
+                filesystem: { reliableHeadRequests: true, allowFullHTTPReads: false, forceFullHTTPReads: false },
+            });
+            dbInstance = db;
+            return db;
+        } catch (e) {
+            worker?.terminate();
+            throw e;
+        } finally {
+            URL.revokeObjectURL(workerUrl);
+        }
     })();
+    // A failed init must not stick, or DuckDB stays broken until reload. The identity check
+    // stops a stale failure from clearing a newer retry.
+    const pending = dbPromise;
+    pending.catch(() => { if (dbPromise === pending) dbPromise = null; });
 
     return dbPromise;
 };
