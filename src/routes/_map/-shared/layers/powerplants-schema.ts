@@ -1,5 +1,6 @@
 import type { FilterSchema } from '@/lib/filter/types';
-import { powerplantsTitle } from './layers';
+
+export const powerplantsTitle = 'Power Plants';
 
 /**
  * Power Plants is fully warehouse-sourced (PMTiles + geoparquet from the STAC item, no
