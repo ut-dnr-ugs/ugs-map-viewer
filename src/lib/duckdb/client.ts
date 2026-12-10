@@ -21,8 +21,9 @@ export const initDuckDB = async (): Promise<duckdb.AsyncDuckDB> => {
         const workerUrl = URL.createObjectURL(
             new Blob([`importScripts("${bundle.mainWorker}");`], { type: 'text/javascript' }),
         );
-        const worker = new Worker(workerUrl);
+        let worker: Worker | undefined;
         try {
+            worker = new Worker(workerUrl);
             const db = new duckdb.AsyncDuckDB(new duckdb.ConsoleLogger(), worker);
             await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
             // Without open() the worker downloads whole files on every read (363 MB for one
@@ -33,7 +34,7 @@ export const initDuckDB = async (): Promise<duckdb.AsyncDuckDB> => {
             dbInstance = db;
             return db;
         } catch (e) {
-            worker.terminate();
+            worker?.terminate();
             throw e;
         } finally {
             URL.revokeObjectURL(workerUrl);
