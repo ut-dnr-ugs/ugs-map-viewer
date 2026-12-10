@@ -13,7 +13,7 @@ export default function Map() {
 
     // Hide locations where display !== '1', matching the legacy portal CQL filter
     const vectorLayerFilters = useMemo<Record<string, ExpressionSpecification>>(() => ({
-        [monitoringLocationsTitle]: ['==', ['get', 'display'], '1'],
+        [monitoringLocationsTitle]: ['==', ['to-string', ['get', 'display']], '1'],
     }), []);
 
     return (
