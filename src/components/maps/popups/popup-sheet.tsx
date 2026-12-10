@@ -3,7 +3,7 @@ import { useCallback, useRef, useState, useImperativeHandle, forwardRef } from "
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import type { LayerContentProps, ExtendedFeature } from "@/components/maps/popups/types";
+import type { LayerContentProps, ExtendedFeature, CustomFeatureRenderProps } from "@/components/maps/popups/types";
 import { PopupContentWithPagination } from "@/components/maps/popups/popup-content-with-pagination";
 import { XIcon } from "lucide-react";
 import type { HighlightFeature } from "@/components/maps/types";
@@ -36,6 +36,14 @@ interface PopupSheetProps {
     featureExtras?: (feature: ExtendedFeature, layer: LayerContentProps) => React.ReactNode;
     /** Called (and awaited) right before zooming to a feature — collapses this sheet first. */
     onBeforeZoom?: () => void | Promise<void>;
+    /** Navigation mode: 'dropdown' (default, multi-feature cards) or 'stepper' (single active feature with < 1 of N > arrows) */
+    navigationMode?: 'dropdown' | 'stepper';
+    /** Optional custom render-prop for the active feature in stepper mode */
+    customFeatureRender?: (props: CustomFeatureRenderProps) => React.ReactNode;
+    /** Optional controlled active index in stepper mode (0-based) */
+    activeFeatureIndex?: number;
+    /** Optional callback when active index changes in stepper mode */
+    onActiveFeatureIndexChange?: (index: number) => void;
 }
 
 export interface PopupSheetRef {
@@ -64,6 +72,10 @@ const PopupSheet = forwardRef<PopupSheetRef, PopupSheetProps>(({
     featureTopExtras,
     featureExtras,
     onBeforeZoom,
+    navigationMode,
+    customFeatureRender,
+    activeFeatureIndex,
+    onActiveFeatureIndexChange,
 }, ref) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const floatingCloseRef = useRef<HTMLDivElement>(null);
@@ -214,6 +226,10 @@ const PopupSheet = forwardRef<PopupSheetRef, PopupSheetProps>(({
                                 featureTopExtras={featureTopExtras}
                                 featureExtras={featureExtras}
                                 onBeforeZoom={onBeforeZoom}
+                                navigationMode={navigationMode}
+                                customFeatureRender={customFeatureRender}
+                                activeFeatureIndex={activeFeatureIndex}
+                                onActiveFeatureIndexChange={onActiveFeatureIndexChange}
                             />
                         </div>
                     </div>

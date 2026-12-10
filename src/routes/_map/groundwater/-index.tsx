@@ -5,7 +5,7 @@ import { MapShell } from '@/components/maps/map-shell'
 import { useMapContextState } from '@/hooks/use-map-context-state'
 import { MapContext } from '@/context/map-context'
 import { TourAutoStart } from '@/components/tour-auto-start'
-import { GroundwaterFeatureImage } from './-components/groundwater-feature-image'
+import { GroundwaterInfoDiv } from './-components/groundwater-info-div'
 import { monitoringLocationsTitle } from './-data/layers/layers'
 
 export default function Map() {
@@ -28,15 +28,8 @@ export default function Map() {
                         }
                         return true;
                     }}
-                    popupFeatureTopRender={(feature) => {
-                        const key = String(
-                            feature.properties?.locationid ||
-                            feature.properties?.siteid ||
-                            feature.id ||
-                            feature.properties?.imagepath
-                        );
-                        return <GroundwaterFeatureImage key={key} feature={feature} />;
-                    }}
+                    popupNavigationMode="stepper"
+                    customPopupFeatureRender={(props) => <GroundwaterInfoDiv {...props} />}
                 />
             </MapShell>
         </MapContext.Provider>
