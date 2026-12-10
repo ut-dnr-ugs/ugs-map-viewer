@@ -24,6 +24,11 @@ export const initDuckDB = async (): Promise<duckdb.AsyncDuckDB> => {
         const worker = new Worker(workerUrl);
         const db = new duckdb.AsyncDuckDB(new duckdb.ConsoleLogger(), worker);
         await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
+        // Without open() the worker downloads whole files on every read (363 MB for one
+        // gw_reading lookup). Range-only: a server without range support fails instead.
+        await db.open({
+            filesystem: { reliableHeadRequests: true, allowFullHTTPReads: false, forceFullHTTPReads: false },
+        });
         URL.revokeObjectURL(workerUrl);
         dbInstance = db;
         return db;
