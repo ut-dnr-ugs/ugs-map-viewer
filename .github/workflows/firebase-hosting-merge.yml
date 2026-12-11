@@ -24,7 +24,7 @@ jobs:
       id-token: write # WIF: mint the GitHub OIDC token to impersonate the deploy SA (keyless)
     concurrency:
       group: review-app-deploy
-      cancel-in-progress: true
+      cancel-in-progress: false # queue so a running rsync --delete-unmatched-destination-objects finishes
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
