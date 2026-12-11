@@ -11,6 +11,7 @@ import { wetlandSurveySitesTitle } from './layers';
  */
 export const wetlandPlantsFilterSchema: FilterSchema = {
     recordKey: wetlandSurveySitesTitle,
+    layerTitle: wetlandSurveySitesTitle,
     stacItemId: 'wetlands_plants_site',
     fields: [
         {

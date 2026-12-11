@@ -1,8 +1,22 @@
 import { useMemo } from "react";
-import { useQuery, UseQueryResult } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient, UseQueryResult, type QueryClient } from "@tanstack/react-query";
 import { LayerProps } from "@/lib/types/mapping-types";
 import { resolveStacLayerTree } from "@/lib/map/stac/stac-layer";
+import { reviewCatalogGroup, reviewCatalogQueryOptions } from "@/lib/map/stac/review-catalog-group";
 import { useGetCurrentPage } from "./use-get-current-page";
+
+// The /review-stac page's layers ARE the review STAC catalog (auto-discovered), not a static per-page
+// config. Same-origin behind IAP. Empty outside IAP (fetch fails) so the page just shows no layers.
+const REVIEW_STAC_PAGE = 'review-stac';
+const loadReviewStacLayers = async (queryClient: QueryClient): Promise<LayerProps[]> => {
+    const catalog = await queryClient.fetchQuery(reviewCatalogQueryOptions()).catch(() => null);
+    if (!catalog) return [];
+    const group = reviewCatalogGroup(catalog.items, async (itemId) => {
+        const fresh = await queryClient.fetchQuery(reviewCatalogQueryOptions());
+        return fresh.items.find((i) => i.id === itemId);
+    });
+    return group ? [group] : [];
+};
 
 export interface LayerOrderConfig {
     layerName: string;
@@ -122,6 +136,10 @@ const loadAllLayerConfigs = async (currentPage: string): Promise<LayerProps[]> =
 // Main hook that returns the full query object
 const useGetLayerConfigs = (pageName?: string, layerOrderConfigs?: LayerOrderConfig[]) => {
     const currentPage = useGetCurrentPage();
+    const queryClient = useQueryClient();
+    const isReviewStac = pageName === REVIEW_STAC_PAGE || currentPage === REVIEW_STAC_PAGE;
+    // Review layers carry signed URLs from the catalog: rebuild them whenever the catalog refetches.
+    const { dataUpdatedAt: catalogUpdatedAt } = useQuery({ ...reviewCatalogQueryOptions(), enabled: isReviewStac });
 
     // Memoize the layerOrderConfigs to prevent unnecessary re-renders
     const memoizedLayerOrderConfigs = useMemo(() => layerOrderConfigs, [JSON.stringify(layerOrderConfigs)]);
@@ -129,15 +147,19 @@ const useGetLayerConfigs = (pageName?: string, layerOrderConfigs?: LayerOrderCon
     // Create a stable query key that includes namespace (currentPage)
     const queryKey = useMemo(() => {
         if (pageName) {
-            return ['layerConfigs', 'single', 'namespace', currentPage, 'pageName', pageName, 'orderConfigs', memoizedLayerOrderConfigs];
+            return ['layerConfigs', 'single', 'namespace', currentPage, 'pageName', pageName, 'orderConfigs', memoizedLayerOrderConfigs, 'catalog', isReviewStac ? catalogUpdatedAt : 0];
         } else {
-            return ['layerConfigs', 'all', 'namespace', currentPage, 'orderConfigs', memoizedLayerOrderConfigs];
+            return ['layerConfigs', 'all', 'namespace', currentPage, 'orderConfigs', memoizedLayerOrderConfigs, 'catalog', isReviewStac ? catalogUpdatedAt : 0];
         }
-    }, [pageName, currentPage, memoizedLayerOrderConfigs]);
+    }, [pageName, currentPage, memoizedLayerOrderConfigs, isReviewStac, catalogUpdatedAt]);
 
     const query = useQuery({
         queryKey,
         queryFn: async (): Promise<LayerProps[] | null> => {
+            // /review-stac: layers come from the review STAC catalog, not a static page config.
+            if (isReviewStac) {
+                return loadReviewStacLayers(queryClient);
+            }
             if (pageName) {
                 // Single config workflow
                 if (!currentPage) {
@@ -155,6 +177,8 @@ const useGetLayerConfigs = (pageName?: string, layerOrderConfigs?: LayerOrderCon
         enabled: !pageName || !!currentPage, // Only run query if we have currentPage (for single config) or we're loading all configs
         staleTime: 5 * 60 * 1000, // 5 minutes
         gcTime: 10 * 60 * 1000, // 10 minutes (was cacheTime in v3)
+        // A catalog refresh changes the key; keep the old layers on screen instead of unmounting them.
+        placeholderData: isReviewStac ? keepPreviousData : undefined,
         retry: 2,
     }) as UseQueryResult<LayerProps[] | null, Error>;
 

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { PMTiles } from "pmtiles";
+import { pmtilesFor } from "@/lib/map/pmtiles/setup";
 import { queryKeys } from '@/lib/query-keys';
 import { convertBbox } from '@/lib/map/conversion-utils';
 
@@ -131,7 +131,7 @@ const fetchPMTilesExtent = async (pmtilesUrl: string): Promise<BoundingBox | nul
             ? pmtilesUrl
             : `${window.location.origin}${pmtilesUrl}`;
 
-        const pmtiles = new PMTiles(absoluteUrl);
+        const pmtiles = pmtilesFor(absoluteUrl);
         const header = await pmtiles.getHeader();
 
         // PMTiles header contains bounds in [minLon, minLat, maxLon, maxLat] format
