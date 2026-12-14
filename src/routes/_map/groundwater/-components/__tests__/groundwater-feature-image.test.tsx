@@ -181,4 +181,53 @@ describe('GroundwaterFeatureImage component', () => {
             `${GROUNDWATER_PHOTO_BASE_URL}/no-image-available-new.png`
         );
     });
+
+    it('defers image loading until card intersects viewport', () => {
+        let observerCallback: IntersectionObserverCallback | null = null;
+        const mockObserver = class {
+            constructor(cb: IntersectionObserverCallback) {
+                observerCallback = cb;
+            }
+            observe() {}
+            disconnect() {}
+            unobserve() {}
+        };
+        const origIO = globalThis.IntersectionObserver;
+        globalThis.IntersectionObserver = mockObserver as unknown as typeof IntersectionObserver;
+
+        try {
+            const feature: ExtendedFeature = {
+                type: 'Feature',
+                namespace: 'Well & Spring Locations',
+                geometry: { type: 'Point', coordinates: [-112, 40] },
+                properties: {
+                    locationid: '123',
+                    locationname: 'Lazy Well',
+                    imagepath: 'wetlands/lazy.jpg',
+                },
+            };
+
+            const { container } = renderComponent(<GroundwaterFeatureImage feature={feature} />);
+            // Initially, when not intersecting, no img tag is mounted
+            expect(container.querySelector('img')).toBeNull();
+
+            // Simulate intersecting viewport
+            act(() => {
+                if (observerCallback) {
+                    observerCallback(
+                        [{ isIntersecting: true } as IntersectionObserverEntry],
+                        {} as IntersectionObserver
+                    );
+                }
+            });
+
+            // Now the image element is mounted and loading
+            const img = container.querySelector('img');
+            expect(img).not.toBeNull();
+            expect(img?.getAttribute('src')).toBe(`${GROUNDWATER_PHOTO_BASE_URL}/wetlands/lazy.jpg`);
+            expect(img?.getAttribute('loading')).toBe('lazy');
+        } finally {
+            globalThis.IntersectionObserver = origIO;
+        }
+    });
 });
