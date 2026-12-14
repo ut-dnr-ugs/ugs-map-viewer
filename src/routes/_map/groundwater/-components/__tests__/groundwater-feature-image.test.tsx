@@ -146,7 +146,17 @@ describe('GroundwaterFeatureImage component', () => {
             img?.dispatchEvent(new Event('error'));
         });
 
-        // After initial photo error, it falls back to the placeholder image
+        // After initial photo error on CDN, it falls back to Firebase Storage
+        const firebaseImg = container.querySelector('img');
+        expect(firebaseImg?.getAttribute('src')).toBe(
+            'https://firebasestorage.googleapis.com/v0/b/ut-dnr-ugs-gwmapportal-prod.appspot.com/o/images%2Fnonexistent.jpg?alt=media'
+        );
+
+        // If Firebase Storage also errors, it falls back to the placeholder image
+        act(() => {
+            firebaseImg?.dispatchEvent(new Event('error'));
+        });
+
         const fallbackImg = container.querySelector('img');
         expect(fallbackImg?.getAttribute('src')).toBe(
             `${GROUNDWATER_PHOTO_BASE_URL}/no-image-available-new.png`

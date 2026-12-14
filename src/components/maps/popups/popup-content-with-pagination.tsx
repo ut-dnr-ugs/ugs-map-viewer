@@ -1,6 +1,6 @@
 import { useMemo, useState, memo, useCallback, useRef, useEffect } from "react"
 import { Button } from "@/components/ui/button"
-import { Shrink } from "lucide-react"
+import { Shrink, ChevronLeft, ChevronRight } from "lucide-react"
 import { Pager } from "@/components/ui/pager"
 import { PopupContentDisplay } from "@/components/maps/popups/popup-content-display"
 import { useGetPopupButtons } from "@/hooks/use-get-popup-buttons"
@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip"
 import { useBulkRelatedTable, RelatedDataMap } from "@/hooks/use-bulk-related-table"
-import { ExtendedFeature, LayerContentProps, hasRasterData, getLayerCountText } from "./types"
+import { ExtendedFeature, LayerContentProps, hasRasterData, getLayerCountText, CustomFeatureRenderProps } from "./types"
 import type { RelatedTable } from "@/lib/types/mapping-types"
 
 const POPUP_PAGE_SIZE = 10
@@ -53,6 +53,14 @@ interface PopupContentWithPaginationProps {
     featureExtras?: (feature: ExtendedFeature, layer: LayerContentProps) => React.ReactNode
     /** Called (and awaited) right before zooming to a feature/pixel — collapses whatever's covering the map. */
     onBeforeZoom?: () => void | Promise<void>
+    /** Navigation mode: 'dropdown' (default, multi-feature cards) or 'stepper' (single active feature with < 1 of N > arrows) */
+    navigationMode?: 'dropdown' | 'stepper'
+    /** Optional custom render-prop for the active feature in stepper mode */
+    customFeatureRender?: (props: CustomFeatureRenderProps) => React.ReactNode
+    /** Optional controlled active index in stepper mode (0-based) */
+    activeFeatureIndex?: number
+    /** Optional callback when active index changes in stepper mode */
+    onActiveFeatureIndexChange?: (index: number) => void
 }
 
 const FeatureCard = memo(({
@@ -232,7 +240,26 @@ const RasterOnlyCard = memo(({
 });
 RasterOnlyCard.displayName = 'RasterOnlyCard';
 
-const PopupContentWithPaginationInner = ({ layerContent, onHighlightChange, activeFeatures, clickPoint, layerHeaderExtras, featureTopExtras, featureExtras, onBeforeZoom }: PopupContentWithPaginationProps) => {
+interface StepperItem {
+    type: 'vector' | 'raster';
+    layer: LayerContentProps;
+    feature?: ExtendedFeature;
+}
+
+const PopupContentWithPaginationInner = ({
+    layerContent,
+    onHighlightChange,
+    activeFeatures,
+    clickPoint,
+    layerHeaderExtras,
+    featureTopExtras,
+    featureExtras,
+    onBeforeZoom,
+    navigationMode = 'dropdown',
+    customFeatureRender,
+    activeFeatureIndex: controlledActiveIndex,
+    onActiveFeatureIndexChange,
+}: PopupContentWithPaginationProps) => {
     const { zoomTo: zoomToFeatureRaw } = useZoomToFeature({ onHighlightChange })
 
     // Awaits onBeforeZoom (drawer collapse) before fitBounds runs.
@@ -265,6 +292,44 @@ const PopupContentWithPaginationInner = ({ layerContent, onHighlightChange, acti
     // -1 = "All", 0+ = specific layer index
     const [selectedLayerIndex, setSelectedLayerIndex] = useState(-1)
 
+    // Build flattened list of features across layers for stepper navigation
+    const allItems = useMemo<StepperItem[]>(() => {
+        const items: StepperItem[] = []
+        for (const layer of layerContent) {
+            if (layer.features && layer.features.length > 0) {
+                for (const feature of layer.features) {
+                    items.push({ type: 'vector', layer, feature })
+                }
+            } else if (hasRasterData(layer)) {
+                items.push({ type: 'raster', layer })
+            }
+        }
+        return items
+    }, [layerContent])
+
+    const isStepper = navigationMode === 'stepper'
+    const [internalIndex, setInternalIndex] = useState(0)
+    const activeIndex = allItems.length > 0
+        ? Math.min(Math.max(0, controlledActiveIndex !== undefined ? controlledActiveIndex : internalIndex), allItems.length - 1)
+        : 0
+
+    const handleStepChange = useCallback((newIndex: number) => {
+        if (newIndex < 0 || newIndex >= allItems.length) return
+        setInternalIndex(newIndex)
+        onActiveFeatureIndexChange?.(newIndex)
+        const item = allItems[newIndex]
+        if (item?.type === 'vector' && item.feature?.geometry) {
+            onHighlightChange?.([{
+                id: (item.feature.id ?? '') as string | number,
+                geometry: item.feature.geometry,
+                properties: item.feature.properties || {},
+                layerTitle: item.feature.namespace,
+            }])
+        } else {
+            onHighlightChange?.([])
+        }
+    }, [allItems, onActiveFeatureIndexChange, onHighlightChange])
+
     // Track content key to reset to "All" when content changes
     const layerKey = useMemo(
         () => layerContent.map(l => `${l.groupLayerTitle}|${l.layerTitle}`).join(','),
@@ -276,12 +341,14 @@ const PopupContentWithPaginationInner = ({ layerContent, onHighlightChange, acti
     if (prevLayerKeyRef.current !== layerKey) {
         prevLayerKeyRef.current = layerKey
         setSelectedLayerIndex(-1)
+        setInternalIndex(0)
+        onActiveFeatureIndexChange?.(0)
         // Highlight first feature of new content
         if (layerContent.length > 0 && layerContent[0].features.length > 0) {
             const firstFeature = layerContent[0].features[0]
             if (firstFeature.geometry) {
                 onHighlightChange?.([{
-                    id: firstFeature.id as string | number,
+                    id: (firstFeature.id ?? '') as string | number,
                     geometry: firstFeature.geometry,
                     properties: firstFeature.properties || {},
                     layerTitle: firstFeature.namespace,
@@ -303,27 +370,48 @@ const PopupContentWithPaginationInner = ({ layerContent, onHighlightChange, acti
         return count
     }, [layerContent])
 
-    // Fetch every layer's related tables in one bulk query. Each layer gets its own
-    // slice of the results, so overlapping layers (e.g. fields over wells) don't share a config.
+    const activeItem = isStepper && allItems.length > 0
+        ? allItems[Math.min(activeIndex, Math.max(0, allItems.length - 1))]
+        : null
+
+    // Fetch related tables in one bulk query. In stepper mode, only fetch for the active feature.
     const bulkFetchConfig = useMemo(() => {
-        const tables: RelatedTable[] = [];
-        const offsets = new Map<LayerContentProps, number>();
-        const allTargetValues: string[] = [];
+        const tables: RelatedTable[] = []
+        const offsets = new Map<LayerContentProps, number>()
+        const allTargetValues: string[] = []
+
+        if (isStepper) {
+            if (activeItem && activeItem.type === 'vector' && activeItem.feature) {
+                const { layer, feature } = activeItem
+                if (layer.relatedTables?.length) {
+                    offsets.set(layer, 0)
+                    tables.push(...layer.relatedTables)
+                    for (const table of layer.relatedTables) {
+                        const targetValue = table.targetField ? feature.properties?.[table.targetField] : undefined
+                        if (targetValue) {
+                            allTargetValues.push(String(targetValue))
+                        }
+                    }
+                }
+            }
+            return { tables: tables.length ? tables : undefined, values: allTargetValues, offsets }
+        }
+
         for (const layer of layerContent) {
-            if (!layer.relatedTables?.length) continue;
-            offsets.set(layer, tables.length);
-            tables.push(...layer.relatedTables);
+            if (!layer.relatedTables?.length) continue
+            offsets.set(layer, tables.length)
+            tables.push(...layer.relatedTables)
             for (const feature of layer.features) {
                 for (const table of layer.relatedTables) {
-                    const targetValue = feature.properties?.[table.targetField!];
+                    const targetValue = table.targetField ? feature.properties?.[table.targetField] : undefined
                     if (targetValue) {
-                        allTargetValues.push(String(targetValue));
+                        allTargetValues.push(String(targetValue))
                     }
                 }
             }
         }
-        return { tables: tables.length ? tables : undefined, values: allTargetValues, offsets };
-    }, [layerContent])
+        return { tables: tables.length ? tables : undefined, values: allTargetValues, offsets }
+    }, [layerContent, isStepper, activeItem])
 
     // Bulk fetch related data for all features at once
     const { dataByTable, isLoading: relatedLoading } = useBulkRelatedTable(
@@ -360,6 +448,95 @@ const PopupContentWithPaginationInner = ({ layerContent, onHighlightChange, acti
 
     // If no layers, return null
     if (layerContent.length === 0) return null;
+
+    if (isStepper) {
+        const activeFeature = activeItem?.type === 'vector' ? activeItem.feature : undefined;
+        const activeLayer = activeItem?.layer;
+        const relatedData = activeLayer ? (relatedDataByLayer.get(activeLayer) ?? []) : [];
+
+        const activeTitle = activeFeature?.properties?.locationname ||
+            activeFeature?.properties?.name ||
+            activeFeature?.properties?.locationid ||
+            activeLayer?.layerTitle ||
+            activeLayer?.groupLayerTitle;
+
+        return (
+            <div className="flex flex-col gap-3 select-text">
+                {/* Stepper box replacing the dropdown with exact same size and border */}
+                <div className="px-2">
+                    <div
+                        data-testid="feature-stepper"
+                        className="flex items-center justify-between h-9 w-full px-1.5 rounded-md border border-input bg-background shadow-xs text-sm"
+                    >
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 shrink-0"
+                            disabled={activeIndex <= 0}
+                            onClick={() => handleStepChange(activeIndex - 1)}
+                            aria-label="Previous feature"
+                        >
+                            <ChevronLeft className="h-4 w-4" />
+                        </Button>
+
+                        <div className="flex items-center justify-center gap-1.5 min-w-0 px-2 select-none text-xs sm:text-sm truncate">
+                            <span className="font-semibold text-foreground shrink-0">
+                                {allItems.length > 0 ? `(${activeIndex + 1} of ${allItems.length})` : '(0 results)'}
+                            </span>
+                            {activeTitle && (
+                                <span className="truncate text-muted-foreground">
+                                    {String(activeTitle)}
+                                </span>
+                            )}
+                        </div>
+
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 shrink-0"
+                            disabled={activeIndex >= allItems.length - 1}
+                            onClick={() => handleStepChange(activeIndex + 1)}
+                            aria-label="Next feature"
+                        >
+                            <ChevronRight className="h-4 w-4" />
+                        </Button>
+                    </div>
+                </div>
+
+                {/* Single Feature View */}
+                <div className="px-2 space-y-3">
+                    {customFeatureRender && activeFeature && activeLayer ? (
+                        customFeatureRender({
+                            feature: activeFeature,
+                            layer: activeLayer,
+                            relatedData,
+                            relatedLoading: activeLayer.relatedTables?.length ? relatedLoading : false,
+                            zoomToFeature: (sourceCRS, maxZoom) => handleZoomToFeature(activeFeature, sourceCRS, maxZoom),
+                        })
+                    ) : activeItem?.type === 'vector' && activeFeature && activeLayer ? (
+                        <FeatureCard
+                            layer={activeLayer}
+                            feature={activeFeature}
+                            buttons={buttons}
+                            handleZoomToFeature={handleZoomToFeature}
+                            bulkRelatedData={relatedData}
+                            relatedLoading={activeLayer.relatedTables?.length ? relatedLoading : false}
+                            featureTopExtras={featureTopExtras}
+                            featureExtras={featureExtras}
+                            active={true}
+                            onSelect={handleSelect}
+                        />
+                    ) : activeItem?.type === 'raster' && activeLayer ? (
+                        <RasterOnlyCard
+                            layer={activeLayer}
+                            clickPoint={clickPoint}
+                            onZoomToPixel={handleZoomToPixel}
+                        />
+                    ) : null}
+                </div>
+            </div>
+        );
+    }
 
     // Determine what to show
     const showAll = selectedLayerIndex === -1

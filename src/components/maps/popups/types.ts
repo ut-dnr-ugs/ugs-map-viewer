@@ -13,12 +13,24 @@ import type {
     PopupFieldsTableConfig,
     PopupFooterLink,
 } from '@/lib/types/mapping-types'
+import type { RelatedDataMap } from '@/hooks/use-bulk-related-table'
 
 /**
  * Extended GeoJSON Feature with namespace for layer identification
  */
 export interface ExtendedFeature extends Feature<Geometry, GeoJsonProperties> {
     namespace: string
+}
+
+/**
+ * Props passed to custom feature renderer (e.g. GroundwaterInfoDiv in stepper mode)
+ */
+export interface CustomFeatureRenderProps {
+    feature: ExtendedFeature
+    layer: LayerContentProps
+    relatedData?: RelatedDataMap[]
+    relatedLoading?: boolean
+    zoomToFeature: (sourceCRS: string, maxZoomLevel?: number) => void
 }
 
 /**
