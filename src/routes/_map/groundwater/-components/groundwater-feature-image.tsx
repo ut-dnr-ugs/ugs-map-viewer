@@ -44,6 +44,14 @@ export function GroundwaterFeatureImage({ feature }: GroundwaterFeatureImageProp
     const [dialogOpen, setDialogOpen] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
 
+    // Reset state when feature/initialUrl changes
+    useEffect(() => {
+        setCurrentUrl(initialUrl);
+        setLoaded(false);
+        setError(false);
+        setDialogOpen(false);
+    }, [initialUrl]);
+
     // Only load the image once the card is visible on screen
     useEffect(() => {
         if (!initialUrl) return;
@@ -120,7 +128,7 @@ export function GroundwaterFeatureImage({ feature }: GroundwaterFeatureImageProp
                             decoding="async"
                             onLoad={() => setLoaded(true)}
                             onError={() => {
-                                if (currentUrl === primaryUrl && firebaseUrl) {
+                                if (currentUrl === primaryUrl && firebaseUrl && firebaseUrl !== primaryUrl) {
                                     setLoaded(false);
                                     setCurrentUrl(firebaseUrl);
                                 } else if (fallbackUrl && currentUrl !== fallbackUrl && isMonitoringLocation) {

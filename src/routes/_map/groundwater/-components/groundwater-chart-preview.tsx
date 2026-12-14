@@ -26,9 +26,24 @@ export function GroundwaterChartPreview({ feature }: GroundwaterChartPreviewProp
                         <span>{isSpring ? 'Discharge / Flow Rate (gpm)' : 'Water Level Elevation (ft)'}</span>
                     </div>
                     <div className="flex items-center gap-1 text-xs">
-                        <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary font-medium">1Y</span>
-                        <span className="px-1.5 py-0.5 rounded text-muted-foreground hover:bg-muted cursor-pointer">5Y</span>
-                        <span className="px-1.5 py-0.5 rounded text-muted-foreground hover:bg-muted cursor-pointer">All</span>
+                        <button
+                            type="button"
+                            className="px-1.5 py-0.5 rounded bg-primary/10 text-primary font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                        >
+                            1Y
+                        </button>
+                        <button
+                            type="button"
+                            className="px-1.5 py-0.5 rounded text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                        >
+                            5Y
+                        </button>
+                        <button
+                            type="button"
+                            className="px-1.5 py-0.5 rounded text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                        >
+                            All
+                        </button>
                     </div>
                 </div>
             </CardHeader>

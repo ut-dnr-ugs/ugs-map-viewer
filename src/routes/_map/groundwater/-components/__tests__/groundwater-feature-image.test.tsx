@@ -230,4 +230,71 @@ describe('GroundwaterFeatureImage component', () => {
             globalThis.IntersectionObserver = origIO;
         }
     });
+
+    it('skips duplicate URL fallback and does not loop when imagepath is an absolute URL', () => {
+        const feature: ExtendedFeature = {
+            type: 'Feature',
+            namespace: 'Well & Spring Locations',
+            geometry: { type: 'Point', coordinates: [-112, 40] },
+            properties: {
+                locationid: '123',
+                locationname: 'External Well',
+                imagepath: 'https://example.com/photo.jpg',
+            },
+        };
+
+        const { container } = renderComponent(<GroundwaterFeatureImage feature={feature} />);
+        const img = container.querySelector('img');
+        expect(img?.getAttribute('src')).toBe('https://example.com/photo.jpg');
+
+        // On error, because firebaseUrl === primaryUrl, it should skip firebaseUrl and directly fall back to placeholder
+        act(() => {
+            img?.dispatchEvent(new Event('error'));
+        });
+        expect(container.querySelector('img')?.getAttribute('src')).toBe(
+            `${GROUNDWATER_PHOTO_BASE_URL}/no-image-available-new.png`
+        );
+    });
+
+    it('resets image state when feature prop changes', () => {
+        const feature1: ExtendedFeature = {
+            type: 'Feature',
+            namespace: 'Well & Spring Locations',
+            geometry: { type: 'Point', coordinates: [-112, 40] },
+            properties: {
+                locationid: '1',
+                locationname: 'Well 1',
+                imagepath: 'photo1.jpg',
+            },
+        };
+
+        const feature2: ExtendedFeature = {
+            type: 'Feature',
+            namespace: 'Well & Spring Locations',
+            geometry: { type: 'Point', coordinates: [-112, 40] },
+            properties: {
+                locationid: '2',
+                locationname: 'Well 2',
+                imagepath: 'photo2.jpg',
+            },
+        };
+
+        const container = document.createElement('div');
+        document.body.append(container);
+        const root = createRoot(container);
+
+        act(() => root.render(<GroundwaterFeatureImage feature={feature1} />));
+        expect(container.querySelector('img')?.getAttribute('src')).toBe(
+            `${GROUNDWATER_PHOTO_BASE_URL}/photo1.jpg`
+        );
+
+        // Rerender with feature2
+        act(() => root.render(<GroundwaterFeatureImage feature={feature2} />));
+        expect(container.querySelector('img')?.getAttribute('src')).toBe(
+            `${GROUNDWATER_PHOTO_BASE_URL}/photo2.jpg`
+        );
+
+        act(() => root.unmount());
+        container.remove();
+    });
 });

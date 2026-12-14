@@ -88,4 +88,18 @@ describe('GroundwaterChartPreview', () => {
         expect(container.textContent).toContain('Jan 2024');
         expect(container.textContent).toContain('Present');
     });
+
+    it('renders accessible button elements for time-range selectors', () => {
+        const feature: Feature<Geometry, GeoJsonProperties> = {
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [-112, 40] },
+            properties: { locationid: '123' },
+        };
+
+        const { container } = renderComponent(<GroundwaterChartPreview feature={feature} />);
+        const buttons = container.querySelectorAll('button[type="button"]');
+        expect(buttons.length).toBe(3);
+        const labels = Array.from(buttons).map(b => b.textContent?.trim());
+        expect(labels).toEqual(['1Y', '5Y', 'All']);
+    });
 });
