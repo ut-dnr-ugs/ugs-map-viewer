@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { GroundwaterFeatureImage } from '../groundwater-feature-image';
-import { getGroundwaterImageUrl } from '../groundwater-image-utils';
-import { GROUNDWATER_PHOTO_BASE_URL } from '@/lib/constants';
+import { getGroundwaterImageUrl, getGroundwaterFirebaseUrl } from '../groundwater-image-utils';
+import { GROUNDWATER_PHOTO_BASE_URL, GROUNDWATER_FIREBASE_STORAGE_URL } from '@/lib/constants';
 import type { ExtendedFeature } from '@/components/maps/popups/types';
 
 // React test environment flag
@@ -70,6 +70,25 @@ describe('getGroundwaterImageUrl', () => {
     });
 });
 
+describe('getGroundwaterFirebaseUrl', () => {
+    it('returns null for empty or non-string inputs', () => {
+        expect(getGroundwaterFirebaseUrl(null)).toBeNull();
+        expect(getGroundwaterFirebaseUrl('')).toBeNull();
+    });
+
+    it('constructs Firebase Storage URL for relative filenames', () => {
+        const filename = 'SunsetDr_B-107small.jpg';
+        const expected = `${GROUNDWATER_FIREBASE_STORAGE_URL}/images%2FSunsetDr_B-107small.jpg?alt=media`;
+        expect(getGroundwaterFirebaseUrl(filename)).toBe(expected);
+    });
+
+    it('normalizes backslashes to forward slashes for Firebase URL', () => {
+        const path = 'SnakeValley\\Site 02\\photo.jpg';
+        const expected = `${GROUNDWATER_FIREBASE_STORAGE_URL}/images%2FSnakeValley%2FSite%2002%2Fphoto.jpg?alt=media`;
+        expect(getGroundwaterFirebaseUrl(path)).toBe(expected);
+    });
+});
+
 describe('GroundwaterFeatureImage component', () => {
     it('renders fallback placeholder when monitoring location has no imagepath', () => {
         const feature: ExtendedFeature = {
@@ -126,7 +145,7 @@ describe('GroundwaterFeatureImage component', () => {
         expect(img?.getAttribute('alt')).toBe('Well P1097');
     });
 
-    it('falls back to placeholder when photo encounters error', () => {
+    it('falls back from CDN to Firebase and then to placeholder when errors occur', () => {
         const feature: ExtendedFeature = {
             type: 'Feature',
             namespace: 'Well & Spring Locations',
@@ -141,14 +160,24 @@ describe('GroundwaterFeatureImage component', () => {
         const { container } = renderComponent(<GroundwaterFeatureImage feature={feature} />);
         const img = container.querySelector('img');
         expect(img).toBeDefined();
+        // Starts with CDN URL
+        expect(img?.getAttribute('src')).toBe(
+            `${GROUNDWATER_PHOTO_BASE_URL}/nonexistent.jpg`
+        );
 
+        // First error falls back to Firebase Storage
         act(() => {
             img?.dispatchEvent(new Event('error'));
         });
+        expect(container.querySelector('img')?.getAttribute('src')).toBe(
+            `${GROUNDWATER_FIREBASE_STORAGE_URL}/images%2Fnonexistent.jpg?alt=media`
+        );
 
-        // After initial photo error, it falls back to the placeholder image
-        const fallbackImg = container.querySelector('img');
-        expect(fallbackImg?.getAttribute('src')).toBe(
+        // Second error falls back to official placeholder
+        act(() => {
+            container.querySelector('img')?.dispatchEvent(new Event('error'));
+        });
+        expect(container.querySelector('img')?.getAttribute('src')).toBe(
             `${GROUNDWATER_PHOTO_BASE_URL}/no-image-available-new.png`
         );
     });

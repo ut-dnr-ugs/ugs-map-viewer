@@ -4,7 +4,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import type { ExtendedFeature } from '@/components/maps/popups/types';
-import { NO_IMAGE_PLACEHOLDER, getGroundwaterImageUrl } from './groundwater-image-utils';
+import {
+    NO_IMAGE_PLACEHOLDER,
+    getGroundwaterImageUrl,
+    getGroundwaterFirebaseUrl,
+} from './groundwater-image-utils';
 
 interface GroundwaterFeatureImageProps {
     feature: ExtendedFeature;
@@ -26,12 +30,10 @@ export function GroundwaterFeatureImage({ feature }: GroundwaterFeatureImageProp
         feature?.properties?.altlocationid
     );
 
+    const primaryUrl = useMemo(() => getGroundwaterImageUrl(rawPath), [rawPath]);
+    const firebaseUrl = useMemo(() => getGroundwaterFirebaseUrl(rawPath), [rawPath]);
     const fallbackUrl = useMemo(() => getGroundwaterImageUrl(NO_IMAGE_PLACEHOLDER), []);
-    const initialUrl = useMemo(() => {
-        const photoUrl = getGroundwaterImageUrl(rawPath);
-        if (photoUrl) return photoUrl;
-        return isMonitoringLocation ? fallbackUrl : null;
-    }, [rawPath, isMonitoringLocation, fallbackUrl]);
+    const initialUrl = primaryUrl || (isMonitoringLocation ? fallbackUrl : null);
 
     const [currentUrl, setCurrentUrl] = useState<string | null>(initialUrl);
     const [loaded, setLoaded] = useState(false);
@@ -43,13 +45,13 @@ export function GroundwaterFeatureImage({ feature }: GroundwaterFeatureImageProp
     const isPlaceholder = currentUrl === fallbackUrl;
 
     const locationName = String(
-        feature.properties?.locationname ||
-        feature.properties?.name ||
-        feature.properties?.locationid ||
+        feature?.properties?.locationname ||
+        feature?.properties?.name ||
+        feature?.properties?.locationid ||
         'Monitoring Location'
     );
-    const description = feature.properties?.locationdesc || feature.properties?.sitedescription
-        ? String(feature.properties?.locationdesc || feature.properties?.sitedescription)
+    const description = feature?.properties?.locationdesc || feature?.properties?.sitedescription
+        ? String(feature?.properties?.locationdesc || feature?.properties?.sitedescription)
         : undefined;
 
     return (
@@ -77,7 +79,10 @@ export function GroundwaterFeatureImage({ feature }: GroundwaterFeatureImageProp
                         alt={locationName}
                         onLoad={() => setLoaded(true)}
                         onError={() => {
-                            if (!isPlaceholder && fallbackUrl && currentUrl !== fallbackUrl) {
+                            if (currentUrl === primaryUrl && firebaseUrl) {
+                                setLoaded(false);
+                                setCurrentUrl(firebaseUrl);
+                            } else if (fallbackUrl && currentUrl !== fallbackUrl && isMonitoringLocation) {
                                 setLoaded(false);
                                 setCurrentUrl(fallbackUrl);
                             } else {

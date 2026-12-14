@@ -2,6 +2,7 @@ import {
     GROUNDWATER_LOGS_BASE_URL,
 } from "@/lib/constants";
 import { LayerProps, PMTilesLayerProps } from "@/lib/types/mapping-types";
+import { GroundwaterChartPreview } from "../../-components/groundwater-chart-preview";
 
 // ============================================================================
 // Groundwater Monitoring Portal Layers
@@ -87,6 +88,17 @@ export const monitoringLocationsConfig: PMTilesLayerProps = {
                     transform: createLogLinkTransform('Development Log'),
                 },
             },
+            relatedTables: [
+                {
+                    fieldLabel: 'Water Level Hydrograph',
+                    displayAs: 'chart',
+                    icon: 'chart',
+                    collapsible: true,
+                    customRender: ({ feature }) => (
+                        <GroundwaterChartPreview feature={feature} />
+                    ),
+                },
+            ],
         },
     ],
 };

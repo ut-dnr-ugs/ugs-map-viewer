@@ -1,4 +1,5 @@
-import { FeatureCollection, GeoJsonProperties } from "geojson"
+import { Feature, FeatureCollection, Geometry, GeoJsonProperties } from "geojson"
+import type { ReactNode } from "react"
 import type { ExpressionSpecification } from "maplibre-gl"
 import type { SwatchShape } from "@/lib/legend/swatch-shape"
 
@@ -430,6 +431,10 @@ export interface RelatedTable {
     fieldLabel: string;
     /** Optional description shown as tooltip on the field label */
     description?: string;
+    /** Optional icon to render beside the collapsible section label ('chart' for LineChart or custom ReactNode) */
+    icon?: 'chart' | ReactNode;
+    /** Optional custom content renderer for this related table section */
+    customRender?: (props: { feature: Feature<Geometry, GeoJsonProperties>; properties: GeoJsonProperties }) => ReactNode;
     /**
      * STAC-backed related table: the asset key (e.g. 'enmin_ucrc_boxes') on the layer's
      * STAC item. When set, the resolver fills url/matchingField/targetField/fetchMode from
@@ -448,8 +453,8 @@ export interface RelatedTable {
     /** Sort key, or keys in precedence order. */
     sortBy?: string | string[];
     sortDirection?: 'asc' | 'desc';
-    /** How to display the related data. 'list' shows label:value pairs (default), 'table' shows a proper table with headers, 'gallery' renders a photo gallery, 'accordion' renders one collapsible item per row, 'documents' groups files by type with per-row open/download, search, and pagination, 'outline' renders stacked key-value outline cards per record */
-    displayAs?: 'list' | 'table' | 'gallery' | 'accordion' | 'documents' | 'outline';
+    /** How to display the related data. 'list' shows label:value pairs (default), 'table' shows a proper table with headers, 'gallery' renders a photo gallery, 'accordion' renders one collapsible item per row, 'documents' groups files by type with per-row open/download, search, and pagination, 'outline' renders stacked key-value outline cards per record, 'chart' renders a chart view */
+    displayAs?: 'list' | 'table' | 'gallery' | 'accordion' | 'documents' | 'outline' | 'chart';
     /** Render in a collapsible accordion. Defaults to true when `fieldLabel` is set, else inline. */
     collapsible?: boolean;
     /** Required when displayAs is 'gallery'. Field name containing the full-size image URL */
