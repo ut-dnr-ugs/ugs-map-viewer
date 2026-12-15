@@ -311,10 +311,13 @@ const PopupContentWithPaginationInner = ({ layerContent, onHighlightChange, acti
         const allTargetValues: string[] = [];
         for (const layer of layerContent) {
             if (!layer.relatedTables?.length) continue;
+            // Only non-lazy tables are fetched in bulk up-front
+            const eagerTables = layer.relatedTables.filter(t => !t.lazy);
+            if (!eagerTables.length) continue;
             offsets.set(layer, tables.length);
-            tables.push(...layer.relatedTables);
+            tables.push(...eagerTables);
             for (const feature of layer.features) {
-                for (const table of layer.relatedTables) {
+                for (const table of eagerTables) {
                     const targetValue = feature.properties?.[table.targetField!];
                     if (targetValue) {
                         allTargetValues.push(String(targetValue));
@@ -333,11 +336,21 @@ const PopupContentWithPaginationInner = ({ layerContent, onHighlightChange, acti
 
     const relatedDataByLayer = useMemo(() => {
         const byLayer = new Map<LayerContentProps, RelatedDataMap[]>();
-        for (const [layer, offset] of bulkFetchConfig.offsets) {
-            byLayer.set(layer, dataByTable.slice(offset, offset + (layer.relatedTables?.length ?? 0)));
+        let eagerOffset = 0;
+        for (const layer of layerContent) {
+            if (!layer.relatedTables?.length) continue;
+            const maps: RelatedDataMap[] = [];
+            for (const table of layer.relatedTables) {
+                if (table.lazy) {
+                    maps.push(new Map());
+                } else {
+                    maps.push(dataByTable[eagerOffset++] || new Map());
+                }
+            }
+            byLayer.set(layer, maps);
         }
         return byLayer;
-    }, [bulkFetchConfig.offsets, dataByTable])
+    }, [layerContent, dataByTable])
 
     // Handle layer change via dropdown
     const handleLayerChange = useCallback((index: number) => {

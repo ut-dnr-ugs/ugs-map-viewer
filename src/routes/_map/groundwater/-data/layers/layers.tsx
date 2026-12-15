@@ -160,6 +160,7 @@ export const monitoringLocationsConfig: PMTilesLayerProps = {
                     fieldLabel: 'Field Notes',
                     stacAsset: 'gw_notes',
                     displayAs: 'table',
+                    lazy: true,
                     displayFields: [
                         { field: 'datetime', label: 'Date', transform: formatNoteDate },
                         { field: 'note', label: 'Note', transform: formatNoteText },
@@ -171,6 +172,7 @@ export const monitoringLocationsConfig: PMTilesLayerProps = {
                     fieldLabel: 'Lithology',
                     stacAsset: 'gw_lithology',
                     displayAs: 'table',
+                    lazy: true,
                     displayFields: [
                         { field: 'lithologydepthfrom', label: 'From (ft)', format: 'number' },
                         { field: 'lithologydepthto', label: 'To (ft)', format: 'number' },
@@ -241,6 +243,7 @@ export const siteAreasConfig: PMTilesLayerProps = {
                     fieldLabel: 'Site Notes',
                     stacAsset: 'gw_notes',
                     displayAs: 'table',
+                    lazy: true,
                     displayFields: [
                         { field: 'datetime', label: 'Date', transform: formatNoteDate },
                         { field: 'note', label: 'Note', transform: formatNoteText },

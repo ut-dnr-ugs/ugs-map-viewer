@@ -433,6 +433,8 @@ export interface RelatedTable {
     fieldLabel: string;
     /** Optional description shown as tooltip on the field label */
     description?: string;
+    /** If true, related table data is NOT fetched until the user expands the section */
+    lazy?: boolean;
     /** Optional icon to render beside the collapsible section label ('chart' for LineChart or custom ReactNode) */
     icon?: 'chart' | ReactNode;
     /** Optional custom content renderer for this related table section */

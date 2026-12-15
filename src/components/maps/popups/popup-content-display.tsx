@@ -2,7 +2,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RelatedDataMap, EMPTY_RELATED_DATA_MAP } from "@/hooks/use-bulk-related-table";
 import { Feature, Geometry, GeoJsonProperties } from "geojson";
-import { ChevronDown, ChevronRight, ExternalLink, Info, LineChart } from "lucide-react";
+import { ChevronDown, ChevronRight, ExternalLink, Info, LineChart, Loader2 } from "lucide-react";
+import { useLazyRelatedTable } from "@/hooks/use-lazy-related-table";
 import { RelatedDataTable } from "@/components/maps/popups/related-data-table";
 import { DocumentsPanel } from "@/components/maps/popups/documents-panel";
 import { OutlineCard } from "@/components/maps/popups/outline-card";
@@ -278,6 +279,116 @@ function InlineSection({ label, children }: { label?: string; children: ReactNod
     );
 }
 
+function LazyRelatedTableSection({
+    table,
+    properties,
+}: {
+    table: RelatedTable;
+    properties: GeoJsonProperties;
+}) {
+    const [isOpen, setIsOpen] = useState(false);
+    const contentId = useId();
+    const targetValue = properties?.[table.targetField!];
+
+    const { data: rows, isLoading, isError } = useLazyRelatedTable(
+        table,
+        targetValue ? String(targetValue) : undefined,
+        isOpen
+    );
+
+    const sectionLabel = String(properties?.[table.fieldLabel] || table.fieldLabel);
+    const count = rows ? rows.length : undefined;
+
+    const tableIcon = table.icon === 'chart'
+        ? <LineChart aria-hidden="true" className="h-3.5 w-3.5 text-primary shrink-0" />
+        : (typeof table.icon === 'object' ? table.icon : (table.displayAs === 'chart' ? <LineChart aria-hidden="true" className="h-3.5 w-3.5 text-primary shrink-0" /> : undefined));
+
+    const useTableFormat = table.displayAs === 'table' && !!table.displayFields && table.displayFields.length > 0;
+
+    return (
+        <div className="flex flex-col space-y-2">
+            <button
+                type="button"
+                onClick={() => setIsOpen(o => !o)}
+                aria-expanded={isOpen}
+                aria-controls={contentId}
+                className="flex items-center gap-1.5 font-bold text-foreground hover:text-foreground/80 hover:bg-muted/50 rounded-md p-1 -ml-1 transition-colors w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring text-left"
+            >
+                {isOpen
+                    ? <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                    : <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
+                {tableIcon && <span className="inline-flex shrink-0 items-center">{tableIcon}</span>}
+                <span className="underline">{sectionLabel}</span>
+                {count !== undefined && (
+                    <span
+                        aria-label={`${count} item${count === 1 ? '' : 's'}`}
+                        className="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground no-underline"
+                    >
+                        {count}
+                    </span>
+                )}
+                {isLoading && (
+                    <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin text-primary shrink-0 ml-auto mr-1" />
+                )}
+            </button>
+            {isOpen && (
+                <div id={contentId}>
+                    {isLoading && (
+                        <div className="flex items-center gap-2 py-3 px-2 text-xs text-muted-foreground bg-muted/20 rounded-md">
+                            <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                            <span>Loading {sectionLabel}...</span>
+                        </div>
+                    )}
+                    {isError && (
+                        <p className="text-xs text-destructive py-2">
+                            Failed to load {sectionLabel}.
+                        </p>
+                    )}
+                    {!isLoading && !isError && rows && rows.length === 0 && (
+                        <p className="text-xs text-muted-foreground italic py-2">
+                            No records found for this location.
+                        </p>
+                    )}
+                    {!isLoading && !isError && rows && rows.length > 0 && (
+                        useTableFormat ? (
+                            <div className="max-h-60 overflow-auto">
+                                <RelatedDataTable
+                                    rows={rows}
+                                    displayFields={table.displayFields!}
+                                    initialSort={(Array.isArray(table.sortBy) ? table.sortBy : table.sortBy ? [table.sortBy] : [])
+                                        .map(id => ({ id, desc: table.sortDirection === 'desc' }))}
+                                />
+                            </div>
+                        ) : table.displayAs === 'outline' ? (
+                            <div className="space-y-3">
+                                {rows.map((r, i) => (
+                                    <OutlineCard
+                                        key={i}
+                                        recordIndex={i}
+                                        totalRecords={rows.length}
+                                        row={r}
+                                        allRows={rows}
+                                        displayFields={table.displayFields}
+                                        className="bg-muted/20 shadow-none"
+                                    />
+                                ))}
+                            </div>
+                        ) : (
+                            <div className="flex flex-col gap-y-1">
+                                {rows.map((row, rowIdx) => (
+                                    <div key={rowIdx} className="text-xs">
+                                        {JSON.stringify(row)}
+                                    </div>
+                                ))}
+                            </div>
+                        )
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}
+
 // Shared table used for both related tables and pivoted popup-fields tables. Centralizes the
 // header/cell styling so the two call sites can't drift apart. Pass `headers` to render a header
 // row; each row is an array of cell contents. (Sortable related tables use RelatedDataTable.)
@@ -464,6 +575,23 @@ const PopupContentDisplayInner = ({ feature, layout, layer, bulkRelatedData, rel
     // Handle Related Tables
     (relatedTables || []).forEach((table, tableIndex) => {
         if (table.displayAs === 'gallery') return;
+
+        if (table.lazy) {
+            const relatedIndex = (relatedTablesPosition === 'above' ? -1000 : 1000) + tableIndex;
+            contentItems.push({
+                content: (
+                    <LazyRelatedTableSection
+                        key={`lazy-related-${table.fieldLabel}-${tableIndex}`}
+                        table={table}
+                        properties={properties}
+                    />
+                ),
+                isLongContent: true,
+                originalIndex: relatedIndex,
+            });
+            return;
+        }
+
         const isCustomSection = table.displayAs === 'chart' || Boolean(table.customRender);
         const groupedValues = isCustomSection ? [] : getRelatedTableValues(tableIndex, data, relatedTables, properties);
         const flatValues = groupedValues.flat();

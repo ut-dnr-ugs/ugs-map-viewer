@@ -118,11 +118,13 @@ describe('groundwater layer configuration', () => {
             expect(related?.[0]?.fieldLabel).toBe('Field Notes');
             expect(related?.[0]?.stacAsset).toBe('gw_notes');
             expect(related?.[0]?.displayAs).toBe('table');
+            expect(related?.[0]?.lazy).toBe(true);
 
             // Lithology
             expect(related?.[1]?.fieldLabel).toBe('Lithology');
             expect(related?.[1]?.stacAsset).toBe('gw_lithology');
             expect(related?.[1]?.displayAs).toBe('table');
+            expect(related?.[1]?.lazy).toBe(true);
 
             // Water Level Hydrograph preview
             expect(related?.[2]?.fieldLabel).toBe('Water Level Hydrograph');
@@ -153,6 +155,7 @@ describe('groundwater layer configuration', () => {
             expect(related?.[0]?.fieldLabel).toBe('Site Notes');
             expect(related?.[0]?.stacAsset).toBe('gw_notes');
             expect(related?.[0]?.displayAs).toBe('table');
+            expect(related?.[0]?.lazy).toBe(true);
         });
 
         it('has popup fields and link fields configured with site notes related table', () => {
