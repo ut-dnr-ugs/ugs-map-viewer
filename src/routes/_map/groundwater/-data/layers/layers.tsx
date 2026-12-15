@@ -90,6 +90,30 @@ export const monitoringLocationsConfig: PMTilesLayerProps = {
             },
             relatedTables: [
                 {
+                    fieldLabel: 'Field Notes',
+                    stacAsset: 'gw_notes',
+                    displayAs: 'outline',
+                    displayFields: [
+                        { field: 'datetime', label: 'Date', transform: formatDate },
+                        { field: 'note', label: 'Note' },
+                    ],
+                    sortBy: 'datetime',
+                    sortDirection: 'desc',
+                },
+                {
+                    fieldLabel: 'Lithology',
+                    stacAsset: 'gw_lithology',
+                    displayAs: 'table',
+                    displayFields: [
+                        { field: 'lithologydepthfrom', label: 'From (ft)', format: 'number' },
+                        { field: 'lithologydepthto', label: 'To (ft)', format: 'number' },
+                        { field: 'lithologydescription', label: 'Description' },
+                        { field: 'observationmethod', label: 'Method' },
+                    ],
+                    sortBy: 'lithologydepthfrom',
+                    sortDirection: 'asc',
+                },
+                {
                     fieldLabel: 'Water Level Hydrograph',
                     displayAs: 'chart',
                     icon: 'chart',
@@ -145,6 +169,19 @@ export const siteAreasConfig: PMTilesLayerProps = {
                     },
                 },
             },
+            relatedTables: [
+                {
+                    fieldLabel: 'Site Notes',
+                    stacAsset: 'gw_notes',
+                    displayAs: 'outline',
+                    displayFields: [
+                        { field: 'datetime', label: 'Date', transform: formatDate },
+                        { field: 'note', label: 'Note' },
+                    ],
+                    sortBy: 'datetime',
+                    sortDirection: 'desc',
+                },
+            ],
         },
     ],
 };
