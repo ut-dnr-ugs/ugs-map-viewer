@@ -41,7 +41,7 @@ export function sortRows(rows: PostgRESTRow[], sortBy?: string | string[], sortD
     const keys = sortBy == null ? [] : Array.isArray(sortBy) ? sortBy : [sortBy];
     if (!keys.length) return rows;
     const dir = sortDirection === 'desc' ? -1 : 1;
-    return rows.sort((a, b) => {
+    return [...rows].sort((a, b) => {
         for (const k of keys) {
             const x = a[k], y = b[k];
             if (x === y) continue;
@@ -53,9 +53,25 @@ export function sortRows(rows: PostgRESTRow[], sortBy?: string | string[], sortD
     });
 }
 
+// Size and footer per URL (assets are immutable), so later popups skip the HEAD and footer
+// requests. Byte caches stay per read: keeping them would hold every row group ever fetched.
+const footers = new Map<string, Promise<{ byteLength: number; metadata: FileMetaData }>>();
+
+function footer(url: string) {
+    const hit = footers.get(url);
+    if (hit) return hit;
+    const p = (async () => {
+        const file = cachedAsyncBuffer(await asyncBufferFromUrl({ url }));
+        return { byteLength: file.byteLength, metadata: await parquetMetadataAsync(file, { initialFetchSize: FOOTER_FETCH }) };
+    })();
+    footers.set(url, p);
+    p.catch(() => { if (footers.get(url) === p) footers.delete(url); });
+    return p;
+}
+
 async function open(url: string) {
-    const file = cachedAsyncBuffer(await asyncBufferFromUrl({ url }));
-    return { file, metadata: await parquetMetadataAsync(file, { initialFetchSize: FOOTER_FETCH }) };
+    const { byteLength, metadata } = await footer(url);
+    return { file: cachedAsyncBuffer(await asyncBufferFromUrl({ url, byteLength })), metadata };
 }
 
 export interface ParquetRowsOptions {

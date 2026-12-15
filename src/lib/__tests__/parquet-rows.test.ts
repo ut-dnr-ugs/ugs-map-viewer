@@ -22,8 +22,9 @@ vi.mock('hyparquet', async (real) => ({
 }));
 
 const URL_ = 'https://cdn.example/related.parquet';
-// The first read is the footer; what follows is row data.
-const dataRead = () => reads.ranges.slice(1).reduce((n, [a, b]) => n + b - a, 0);
+// Footers are cached per URL, so after the first call on a URL every read is row data.
+const bytesRead = () => reads.ranges.reduce((n, [a, b]) => n + b - a, 0);
+const footerRead = ([a, b]: [number, number]) => b === bytes.byteLength && a === bytes.byteLength - 64 * 1024;
 
 beforeEach(() => { reads.ranges = []; });
 
@@ -35,12 +36,22 @@ describe('parquetRowsByValues', () => {
     });
 
     it('reads only the row groups that can hold a key', async () => {
+        await parquetRowsByValues({ url: URL_, matchingField: 'site', values: ['001'] });
+        reads.ranges = [];
         await parquetRowsByValues({ url: URL_, matchingField: 'site', values: ['003'] });
-        const one = dataRead();
+        const one = bytesRead();
         reads.ranges = [];
         await parquetRowsAll({ url: URL_ });
         expect(one).toBeGreaterThan(0);
-        expect(one).toBeLessThan(dataRead() / 3);
+        expect(one).toBeLessThan(bytesRead() / 3);
+    });
+
+    it('reads the footer once per URL', async () => {
+        const url = 'https://cdn.example/footer-once.parquet';
+        await parquetRowsByValues({ url, matchingField: 'site', values: ['004'] });
+        expect(reads.ranges.filter(footerRead)).toHaveLength(1);
+        await parquetRowsByValues({ url, matchingField: 'site', values: ['005'] });
+        expect(reads.ranges.filter(footerRead)).toHaveLength(1);
     });
 
     it('matches string keys against an int64 column', async () => {
@@ -70,7 +81,8 @@ describe('parquetRowsByValues', () => {
 describe('sortRows', () => {
     it('puts nulls last in both directions', () => {
         const rows = [{ v: 2 }, { v: null }, { v: 1 }];
-        expect(sortRows([...rows], 'v').map(r => r.v)).toEqual([1, 2, null]);
-        expect(sortRows([...rows], 'v', 'desc').map(r => r.v)).toEqual([2, 1, null]);
+        expect(sortRows(rows, 'v').map(r => r.v)).toEqual([1, 2, null]);
+        expect(sortRows(rows, 'v', 'desc').map(r => r.v)).toEqual([2, 1, null]);
+        expect(rows.map(r => r.v)).toEqual([2, null, 1]);
     });
 });

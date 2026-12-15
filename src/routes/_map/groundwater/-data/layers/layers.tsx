@@ -25,7 +25,7 @@ const utcDate = new Intl.DateTimeFormat(undefined, { timeZone: 'UTC' });
  */
 export const formatDate = (v: unknown): string => {
     if (v == null || v === '') return '—';
-    const d = new Date(typeof v === 'number' ? v : String(v));
+    const d = v instanceof Date ? v : new Date(typeof v === 'number' ? v : String(v));
     return isNaN(d.getTime()) ? String(v) : utcDate.format(d);
 };
 
