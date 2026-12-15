@@ -22,6 +22,11 @@ describe('groundwater layer configuration', () => {
             expect(formatDate('')).toBe('—');
         });
 
+        it('formats epoch milliseconds and ISO timestamps from parquet', () => {
+            expect(formatDate(Date.UTC(2023, 1, 4))).toBe(new Date('2023-02-04').toLocaleDateString(undefined, { timeZone: 'UTC' }));
+            expect(formatDate('2023-02-04T00:00:00.000Z')).toBe(new Date('2023-02-04').toLocaleDateString(undefined, { timeZone: 'UTC' }));
+        });
+
         it('returns original string if value is not a valid date', () => {
             expect(formatDate('invalid-date')).toBe('invalid-date');
         });
@@ -49,7 +54,7 @@ describe('groundwater layer configuration', () => {
             expect(sublayer?.name).toBe(monitoringLocationsLayerName);
         });
 
-        it('has popups, link fields, and chart related table configured', () => {
+        it('has popups, link fields, the chart, and the STAC related tables configured', () => {
             const sublayer = locationsLayer?.sublayers?.[0];
             expect(sublayer?.popupEnabled).toBe(true);
             expect(sublayer?.queryable).toBe(true);
@@ -68,7 +73,11 @@ describe('groundwater layer configuration', () => {
 
             const related = sublayer?.relatedTables;
             expect(related).toBeDefined();
-            expect(related).toHaveLength(1);
+            expect(related?.map(r => r.stacAsset ?? r.fieldLabel)).toEqual([
+                'Water Level Hydrograph', 'gw_reading_daily', 'gw_manualdata', 'gw_flow_daily', 'gw_lithology', 'gw_notes',
+            ]);
+            // Join keys come from the asset's ugs:foreign_keys, not the config.
+            expect(related?.some(r => r.stacAsset && (r.matchingField || r.targetField || r.url))).toBe(false);
             expect(related?.[0]?.fieldLabel).toBe('Water Level Hydrograph');
             expect(related?.[0]?.displayAs).toBe('chart');
             expect(related?.[0]?.icon).toBe('chart');
@@ -92,7 +101,7 @@ describe('groundwater layer configuration', () => {
             expect(sublayer?.name).toBe(siteAreasLayerName);
         });
 
-        it('has popup fields and link fields configured with detached related tables', () => {
+        it('has popup fields, link fields, and site notes configured', () => {
             const sublayer = siteAreasLayer?.sublayers?.[0];
             expect(sublayer?.popupEnabled).toBe(true);
             expect(sublayer?.popupFields?.['Site Name']?.field).toBe('name');
@@ -104,6 +113,8 @@ describe('groundwater layer configuration', () => {
             expect(addRes?.[0]?.href).toBe('https://geology.utah.gov/online/pi/pi-88.pdf');
             expect(linkFields?.linkadditionalinfo?.transform?.(null, {})).toEqual([]);
             expect(linkFields?.linkadditionalinfo?.transform?.('', {})).toEqual([]);
+
+            expect(sublayer?.relatedTables?.map(r => r.stacAsset)).toEqual(['gw_notes']);
         });
     });
 });

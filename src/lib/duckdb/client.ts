@@ -5,7 +5,6 @@
  */
 
 import * as duckdb from '@duckdb/duckdb-wasm';
-import type { PostgRESTRow } from '@/lib/types/postgrest-types';
 
 // ── DuckDB singleton (lazy, module-scoped) ───────────────────────────────────
 
@@ -71,102 +70,6 @@ export const escapeSql = (s: string): string => s.replace(/'/g, "''");
 
 /** Escape a double-quoted SQL identifier (column/table name). */
 export const quoteIdent = (s: string): string => `"${s.replace(/"/g, '""')}"`;
-
-// ── Row normalization ────────────────────────────────────────────────────────
-
-/**
- * Arrow/duckdb returns int64 columns as JS bigint, which JSON.stringify rejects and
- * downstream String()/format/transform mishandle. Convert bigint to Number when it
- * round-trips losslessly, else String; pass everything else through. Produces the
- * plain row shape the popup pipeline expects.
- */
-export const normalizeRow = (row: Record<string, unknown>): PostgRESTRow => {
-    const out: PostgRESTRow = {};
-    for (const [k, v] of Object.entries(row)) {
-        if (typeof v === 'bigint') {
-            out[k] = v <= BigInt(Number.MAX_SAFE_INTEGER) && v >= BigInt(Number.MIN_SAFE_INTEGER)
-                ? Number(v)
-                : String(v);
-        } else if (v === null || v === undefined) {
-            out[k] = null;
-        } else if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
-            out[k] = v;
-        } else {
-            out[k] = String(v);
-        }
-    }
-    return out;
-};
-
-// ── Remote geoparquet reads ──────────────────────────────────────────────────
-
-export interface ParquetByValuesOptions {
-    /** Remote .parquet URL (read over httpfs with predicate pushdown). */
-    url: string;
-    /** Column in the parquet to filter/join on. */
-    matchingField: string;
-    /** Values to match (the visible features' join keys). Deduped before querying. */
-    values: string[];
-    sortBy?: string | string[];
-    sortDirection?: 'asc' | 'desc';
-}
-
-/** `ORDER BY` clause for one or more keys, or '' when unsorted. */
-const orderByClause = (sortBy: string | string[] | undefined, dir: 'asc' | 'desc' | undefined): string => {
-    const keys = sortBy == null ? [] : Array.isArray(sortBy) ? sortBy : [sortBy];
-    if (keys.length === 0) return '';
-    // Per key: ASC/DESC binds to one expression, not the whole list.
-    const sql = dir === 'desc' ? 'DESC' : 'ASC';
-    return ` ORDER BY ${keys.map(k => `${quoteIdent(k)} ${sql}`).join(', ')}`;
-};
-
-/**
- * Read a remote geoparquet, returning rows whose `matchingField` is in `values`.
- * duckdb-wasm fetches only the needed row groups via HTTP range requests. No spatial
- * extension — these are attribute tables.
- */
-export const queryParquetByValues = async (
-    { url, matchingField, values, sortBy, sortDirection }: ParquetByValuesOptions,
-): Promise<PostgRESTRow[]> => {
-    const unique = [...new Set(values)].filter(v => v !== '' && v != null);
-    if (unique.length === 0) return [];
-
-    return withConnection(async (conn) => {
-        const inList = unique.map(v => `'${escapeSql(String(v))}'`).join(',');
-        const order = orderByClause(sortBy, sortDirection);
-        // Cast the join column to VARCHAR so string-quoted values match regardless of the
-        // column's parquet type (e.g. uwi VARCHAR or box_pk INTEGER) — duckdb won't compare
-        // INTEGER IN (VARCHAR…) without an explicit cast.
-        const result = await conn.query(
-            `SELECT * FROM read_parquet('${escapeSql(url)}') WHERE CAST(${quoteIdent(matchingField)} AS VARCHAR) IN (${inList})${order}`,
-        );
-        return result.toArray().map(r => normalizeRow(r.toJSON() as Record<string, unknown>));
-    });
-};
-
-export interface ParquetAllOptions {
-    /** Remote .parquet URL (read over httpfs). */
-    url: string;
-    sortBy?: string | string[];
-    sortDirection?: 'asc' | 'desc';
-}
-
-/**
- * Read an entire remote geoparquet. Used by the layerlist "download whole layer +
- * related tables" path, where every row is wanted anyway — avoids building a giant
- * value-filtered query (which blows past URL limits for postgrest joins).
- */
-export const queryParquetAll = async (
-    { url, sortBy, sortDirection }: ParquetAllOptions,
-): Promise<PostgRESTRow[]> => {
-    return withConnection(async (conn) => {
-        const order = orderByClause(sortBy, sortDirection);
-        const result = await conn.query(
-            `SELECT * FROM read_parquet('${escapeSql(url)}')${order}`,
-        );
-        return result.toArray().map(r => normalizeRow(r.toJSON() as Record<string, unknown>));
-    });
-};
 
 // ── Materialized attribute tables ────────────────────────────────────────────
 

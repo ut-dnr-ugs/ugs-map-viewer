@@ -3,16 +3,24 @@ import {
     useReactTable,
     getCoreRowModel,
     getSortedRowModel,
+    getPaginationRowModel,
     flexRender,
     type ColumnDef,
     type SortingState,
 } from '@tanstack/react-table';
-import { ChevronDown, ChevronUp, ChevronsUpDown } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatNumeric } from '@/lib/utils';
 import type { DisplayField } from '@/lib/types/mapping-types';
 
 type Row = Record<string, unknown>;
+
+// A station can have years of readings; the DOM holds one page of them.
+const PAGE_SIZE = 50;
+// A transform returns a node or a string for every row alike, so a sample decides sortability
+// without rendering every row.
+const SORT_SAMPLE = 50;
 
 /**
  * Sort key derived from a RAW field value. Numeric values (incl. thousands
@@ -58,18 +66,13 @@ export function RelatedDataTable({
 }) {
     const [sorting, setSorting] = useState<SortingState>(initialSort ?? []);
 
-    // Pre-render cells once: drives both display and which columns are sortable
-    // (a column with any React-node cell can't be meaningfully sorted).
-    const rendered = useMemo(
-        () => rows.map(row => displayFields.map(df => renderCell(df, row, rows))),
-        [rows, displayFields],
-    );
+    // A column with React-node cells (links, galleries) can't be meaningfully sorted.
     const sortableCols = useMemo(
-        () => displayFields.map((_, ci) => rendered.every(r => {
-            const c = r[ci];
+        () => displayFields.map(df => rows.slice(0, SORT_SAMPLE).every(row => {
+            const c = renderCell(df, row, rows);
             return c == null || typeof c === 'string' || typeof c === 'number';
         })),
-        [rendered, displayFields],
+        [rows, displayFields],
     );
 
     const columns = useMemo<ColumnDef<Row>[]>(
@@ -78,8 +81,9 @@ export function RelatedDataTable({
             accessorFn: (row) => sortKey(row[df.field]),
             header: df.label || df.field,
             // Size cells to one line (the table already side-scrolls); wrap only past the cap.
+            // Rendered per visible row, so a long table costs one page of transforms.
             cell: ({ row }) => (
-                <div className="w-max max-w-xs [overflow-wrap:anywhere]">{rendered[row.index][ci]}</div>
+                <div className="w-max max-w-xs [overflow-wrap:anywhere]">{renderCell(df, row.original, rows)}</div>
             ),
             enableSorting: sortableCols[ci],
             sortUndefined: 'last',
@@ -90,7 +94,7 @@ export function RelatedDataTable({
                 return String(va).localeCompare(String(vb), undefined, { numeric: true, sensitivity: 'base' });
             },
         })),
-        [displayFields, rendered, sortableCols],
+        [displayFields, rows, sortableCols],
     );
 
     const table = useReactTable({
@@ -107,9 +111,13 @@ export function RelatedDataTable({
         }),
         getCoreRowModel: getCoreRowModel(),
         getSortedRowModel: getSortedRowModel(),
+        getPaginationRowModel: getPaginationRowModel(),
+        initialState: { pagination: { pageIndex: 0, pageSize: PAGE_SIZE } },
     });
+    const pages = table.getPageCount();
 
     return (
+        <>
         <Table>
             <TableHeader>
                 {table.getHeaderGroups().map(hg => (
@@ -148,5 +156,20 @@ export function RelatedDataTable({
                 ))}
             </TableBody>
         </Table>
+        {pages > 1 && (
+            <div className="flex items-center justify-end gap-1 py-1 text-xs text-muted-foreground">
+                <span className="mr-1">{rows.length.toLocaleString()} rows</span>
+                <Button variant="ghost" size="sm" className="h-6 px-1" aria-label="Previous page"
+                    onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>
+                    <ChevronLeft className="h-3 w-3" />
+                </Button>
+                <span>{table.getState().pagination.pageIndex + 1} / {pages}</span>
+                <Button variant="ghost" size="sm" className="h-6 px-1" aria-label="Next page"
+                    onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
+                    <ChevronRight className="h-3 w-3" />
+                </Button>
+            </div>
+        )}
+        </>
     );
 }
