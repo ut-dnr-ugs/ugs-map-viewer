@@ -1,4 +1,5 @@
 import { PROD_GEOSERVER_URL, HAZARDS_WORKSPACE, parquetUrl, PROD_POSTGREST_URL, GEN_GIS_WORKSPACE } from "@/lib/constants";
+import { createUsgsQfaultLinkTransform, formatUsgsQfaultValue } from "@/lib/usgs-qfault-link";
 import { LayerProps, PMTilesLayerProps, WMSLayerProps } from "@/lib/types/mapping-types";
 import { GeoJsonProperties } from "geojson";
 import GeoJSON from "geojson";
@@ -243,12 +244,10 @@ const qFaultsWMSConfig: WMSLayerProps = {
                         return props?.['notes'] || 'No UGS link available';
                     }
                 },
-                ' ': {
+                '': {
                     field: 'usgs_link',
-                    type: 'custom',
-                    transform: (props: GeoJsonProperties | null | undefined) => {
-                        return props?.['usgs_link'] || 'No USGS link available';
-                    }
+                    type: 'string',
+                    transform: formatUsgsQfaultValue,
                 },
             },
             linkFields: {
@@ -262,13 +261,7 @@ const qFaultsWMSConfig: WMSLayerProps = {
                     }
                 },
                 'usgs_link': {
-                    transform: (value: unknown) => {
-                        const str = String(value ?? '');
-                        if (!str || !str.startsWith('http')) {
-                            return [{ label: str || 'No USGS link available', href: '' }];
-                        }
-                        return [{ label: 'USGS Reference', href: str }];
-                    }
+                    transform: createUsgsQfaultLinkTransform(),
                 },
             },
         },

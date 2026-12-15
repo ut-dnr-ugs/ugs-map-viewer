@@ -1,6 +1,6 @@
 import { PROD_GEOSERVER_URL, HAZARDS_WORKSPACE, PROD_POSTGREST_URL, GEN_GIS_WORKSPACE } from "@/lib/constants";
+import { createUsgsQfaultLinkTransform, formatUsgsQfaultValue } from "@/lib/usgs-qfault-link";
 import { LayerProps, WMSLayerProps, PMTilesLayerProps } from "@/lib/types/mapping-types";
-import { GeoJsonProperties } from "geojson";
 import GeoJSON from "geojson";
 
 // Shared PMTiles URLs for all hazards layers
@@ -234,29 +234,13 @@ const qFaultsConfig: PMTilesLayerProps = {
                 'Structure Age': { field: 'faultage', type: 'string' },
                 '': {
                     field: 'usgs_link',
-                    type: 'custom',
-                    transform: (props: GeoJsonProperties | null | undefined) => {
-                        if (!props) {
-                            return 'No USGS link available';
-                        }
-                        return props['usgs_link'] || 'No USGS link available';
-                    }
+                    type: 'string',
+                    transform: formatUsgsQfaultValue,
                 },
             },
             linkFields: {
                 'usgs_link': {
-                    transform: (usgsLink: unknown) => {
-                        if (!usgsLink || usgsLink === 'No USGS link available') {
-                            return [{
-                                label: 'No USGS link available',
-                                href: ''
-                            }];
-                        }
-                        return [{
-                            label: 'Detailed Report',
-                            href: `${usgsLink}`
-                        }];
-                    }
+                    transform: createUsgsQfaultLinkTransform('Detailed Report'),
                 }
             },
         },

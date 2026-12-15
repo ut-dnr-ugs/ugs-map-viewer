@@ -1,5 +1,6 @@
 import { isHttpUrl, Link, linkIfUrl } from "@/components/ui/link";
 import { MAPS_ASSETS_CDN_URL, parquetUrl } from "@/lib/constants";
+import { createUsgsQfaultLinkTransform, formatUsgsQfaultValue } from "@/lib/usgs-qfault-link";
 import { ArcGISMapServerLayerProps, LayerProps, PMTilesLayerProps } from "@/lib/types/mapping-types";
 import { addThousandsSeparator, toTitleCase } from "@/lib/utils";
 import { GeoJsonProperties } from "geojson";
@@ -535,12 +536,10 @@ const qFaultsConfig: PMTilesLayerProps = {
                         return props?.['notes'] || 'No UGS link available';
                     }
                 },
-                ' ': {
+                '': {
                     field: 'usgs_link',
-                    type: 'custom',
-                    transform: (props: GeoJsonProperties | null | undefined) => {
-                        return props?.['usgs_link'] || 'No USGS link available';
-                    }
+                    type: 'string',
+                    transform: formatUsgsQfaultValue,
                 },
             },
             linkFields: {
@@ -554,13 +553,7 @@ const qFaultsConfig: PMTilesLayerProps = {
                     }
                 },
                 'usgs_link': {
-                    transform: (value: unknown) => {
-                        const str = String(value ?? '');
-                        if (!str || !isHttpUrl(str)) {
-                            return [{ label: str || 'No USGS link available', href: '' }];
-                        }
-                        return [{ label: 'USGS Reference', href: str }];
-                    }
+                    transform: createUsgsQfaultLinkTransform(),
                 },
             },
         },

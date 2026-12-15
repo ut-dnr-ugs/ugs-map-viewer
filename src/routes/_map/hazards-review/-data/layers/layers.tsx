@@ -1,4 +1,5 @@
 import { PROD_GEOSERVER_URL, HAZARDS_WORKSPACE, PROD_POSTGREST_URL, GEN_GIS_WORKSPACE } from "@/lib/constants";
+import { createUsgsQfaultLinkTransform, resolveUsgsQfaultUrl } from "@/lib/usgs-qfault-link";
 import { FieldConfig, LayerProps, WMSLayerProps } from "@/lib/types/mapping-types";
 import { capitalizeFirst } from "@/lib/field-formatting";
 import {
@@ -238,18 +239,11 @@ const qFaultsWMSConfig: WMSLayerProps = {
                 'Slip Rate': { field: 'sliprate', type: 'string' },
                 'Structure Class': { field: 'faultclass', type: 'string' },
                 'Structure Age': { field: 'faultage', type: 'string' },
-                '': { field: 'usgs_link', type: 'string', transform: (link: string | null) => link },
+                '': { field: 'usgs_link', type: 'string', transform: resolveUsgsQfaultUrl },
             },
             linkFields: {
                 'usgs_link': {
-                    transform: (usgsLink: string | null) => {
-                        return [
-                            {
-                                label: 'Detailed Report',
-                                href: usgsLink || ''
-                            }
-                        ];
-                    }
+                    transform: createUsgsQfaultLinkTransform('Detailed Report'),
                 }
             },
             schema: 'hazards'
