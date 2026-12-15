@@ -560,12 +560,14 @@ const PopupContentDisplayInner = ({ feature, layout, layer, bulkRelatedData, rel
             // Sortable: raw rows + column defs (TanStack) so sorting is numeric/
             // alphabetical on the underlying values, not the rendered cells.
             innerContent = (
-                <RelatedDataTable
-                    rows={data[tableIndex] as Record<string, unknown>[]}
-                    displayFields={table.displayFields!}
-                    initialSort={(Array.isArray(table.sortBy) ? table.sortBy : table.sortBy ? [table.sortBy] : [])
-                        .map(id => ({ id, desc: table.sortDirection === 'desc' }))}
-                />
+                <div className="max-h-60 overflow-auto">
+                    <RelatedDataTable
+                        rows={data[tableIndex] as Record<string, unknown>[]}
+                        displayFields={table.displayFields!}
+                        initialSort={(Array.isArray(table.sortBy) ? table.sortBy : table.sortBy ? [table.sortBy] : [])
+                            .map(id => ({ id, desc: table.sortDirection === 'desc' }))}
+                    />
+                </div>
             );
         } else {
             innerContent = (

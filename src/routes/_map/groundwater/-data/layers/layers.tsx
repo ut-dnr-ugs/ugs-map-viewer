@@ -92,7 +92,7 @@ export const monitoringLocationsConfig: PMTilesLayerProps = {
                 {
                     fieldLabel: 'Field Notes',
                     stacAsset: 'gw_notes',
-                    displayAs: 'outline',
+                    displayAs: 'table',
                     displayFields: [
                         { field: 'datetime', label: 'Date', transform: formatDate },
                         { field: 'note', label: 'Note' },
@@ -173,7 +173,7 @@ export const siteAreasConfig: PMTilesLayerProps = {
                 {
                     fieldLabel: 'Site Notes',
                     stacAsset: 'gw_notes',
-                    displayAs: 'outline',
+                    displayAs: 'table',
                     displayFields: [
                         { field: 'datetime', label: 'Date', transform: formatDate },
                         { field: 'note', label: 'Note' },
