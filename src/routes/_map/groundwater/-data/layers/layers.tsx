@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
     GROUNDWATER_LOGS_BASE_URL,
 } from "@/lib/constants";
@@ -10,19 +11,85 @@ import { GroundwaterChartPreview } from "../../-components/groundwater-chart-pre
 // Both groundwater portal layers are now migrated to STAC PMTiles:
 // 1. `gw_monitoring_locations` (Well & Spring Locations)
 // 2. `gw_sites` (Groundwater Project Study Areas / Site Areas)
-//
-// NOTE: Related tables are detached until all related tables are ingested into
-// the UGS data warehouse lakehouse.
 // ============================================================================
 
 /**
- * Format a date string in UTC so date-only strings don't roll back to the
- * previous day in timezones west of UTC.
+ * Parse an unknown date representation (ISO string, Date object, or numeric
+ * timestamp in microseconds, milliseconds, or seconds from DuckDB/Parquet).
+ */
+export function parseTimestamp(v: unknown): Date | null {
+    if (v == null || v === '') return null;
+    if (v instanceof Date) return isNaN(v.getTime()) ? null : v;
+    const str = String(v).trim();
+    if (/^-?\d+(\.\d+)?$/.test(str)) {
+        const num = Number(str);
+        if (!Number.isFinite(num)) return null;
+        if (Math.abs(num) > 1e14) return new Date(Math.floor(num / 1000));
+        if (Math.abs(num) > 1e11) return new Date(num);
+        if (Math.abs(num) > 1e8) return new Date(num * 1000);
+    }
+    const d = new Date(str.includes('T') || str.includes('-') ? str : `${str} UTC`);
+    if (!isNaN(d.getTime())) return d;
+    const fallback = new Date(str);
+    return isNaN(fallback.getTime()) ? null : fallback;
+}
+
+/**
+ * Format a date string in UTC as MM/DD/YYYY without timezone shift.
  */
 export const formatDate = (v: unknown): string => {
-    if (!v) return '—';
-    const d = new Date(String(v));
-    return isNaN(d.getTime()) ? String(v) : d.toLocaleDateString(undefined, { timeZone: 'UTC' });
+    const d = parseTimestamp(v);
+    if (!d) return v ? String(v) : '—';
+    const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(d.getUTCDate()).padStart(2, '0');
+    const year = d.getUTCFullYear();
+    return `${month}/${day}/${year}`;
+};
+
+/**
+ * Format a date for the notes table as MM/DD/YYYY with time underneath if present.
+ */
+export const formatNoteDate = (v: unknown): ReactNode => {
+    const d = parseTimestamp(v);
+    if (!d) return v ? String(v) : '—';
+
+    const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(d.getUTCDate()).padStart(2, '0');
+    const year = d.getUTCFullYear();
+    const dateStr = `${month}/${day}/${year}`;
+
+    const hours = d.getUTCHours();
+    const minutes = d.getUTCMinutes();
+    const seconds = d.getUTCSeconds();
+    const hasTime = hours !== 0 || minutes !== 0 || seconds !== 0;
+
+    if (!hasTime) {
+        return dateStr;
+    }
+
+    const timeStr = d.toLocaleTimeString('en-US', {
+        timeZone: 'UTC',
+        hour: 'numeric',
+        minute: '2-digit',
+    });
+
+    return (
+        <div className="flex flex-col whitespace-nowrap leading-tight">
+            <span>{dateStr}</span>
+            <span className="text-muted-foreground text-[11px]">{timeStr}</span>
+        </div>
+    );
+};
+
+const datePrefixRegex = /^\s*\d{1,4}[/-]\d{1,2}[/-]\d{2,4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:AM|PM|am|pm))?)?(?:\s+(?:to|-|through)\s+\d{1,4}[/-]\d{1,2}[/-]\d{2,4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:AM|PM|am|pm))?)?)?(?:\s*[:;\-–]\s*|\s{2,})/;
+
+/**
+ * Strip redundant leading date/time prefix from field notes text.
+ */
+export const formatNoteText = (v: unknown): string => {
+    if (!v || typeof v !== 'string') return v ? String(v) : '—';
+    const stripped = v.replace(datePrefixRegex, '').trim();
+    return stripped || v.trim();
 };
 
 const createLogLinkTransform = (label: string) => (value: unknown) => {
@@ -73,9 +140,9 @@ export const monitoringLocationsConfig: PMTilesLayerProps = {
                 'WIN': { field: 'win', type: 'number' },
                 'USGS ID': { field: 'usgs_id', type: 'string' },
                 'Water Right': { field: 'wrnum', type: 'string' },
-                'Geophysical Log': { field: 'linkgeophysicallog', type: 'string' },
-                'Lithologic Log': { field: 'linklithologiclog', type: 'string' },
-                'Development Log': { field: 'linkdevelopmentlog', type: 'string' },
+                'Geophysical Log': { field: 'linkgeophysicallog', type: 'string', hideLabel: true },
+                'Lithologic Log': { field: 'linklithologiclog', type: 'string', hideLabel: true },
+                'Development Log': { field: 'linkdevelopmentlog', type: 'string', hideLabel: true },
             },
             linkFields: {
                 linkgeophysicallog: {
@@ -94,8 +161,8 @@ export const monitoringLocationsConfig: PMTilesLayerProps = {
                     stacAsset: 'gw_notes',
                     displayAs: 'table',
                     displayFields: [
-                        { field: 'datetime', label: 'Date', transform: formatDate },
-                        { field: 'note', label: 'Note' },
+                        { field: 'datetime', label: 'Date', transform: formatNoteDate },
+                        { field: 'note', label: 'Note', transform: formatNoteText },
                     ],
                     sortBy: 'datetime',
                     sortDirection: 'desc',
@@ -154,7 +221,7 @@ export const siteAreasConfig: PMTilesLayerProps = {
                 'Description': { field: 'sitedescription', type: 'string' },
                 'Point of Diversion (POD)': { field: 'pod', type: 'string' },
                 'Notes': { field: 'notes', type: 'string' },
-                'Additional Information': { field: 'linkadditionalinfo', type: 'string' },
+                'Additional Information': { field: 'linkadditionalinfo', type: 'string', hideLabel: true },
             },
             linkFields: {
                 linkadditionalinfo: {
@@ -175,8 +242,8 @@ export const siteAreasConfig: PMTilesLayerProps = {
                     stacAsset: 'gw_notes',
                     displayAs: 'table',
                     displayFields: [
-                        { field: 'datetime', label: 'Date', transform: formatDate },
-                        { field: 'note', label: 'Note' },
+                        { field: 'datetime', label: 'Date', transform: formatNoteDate },
+                        { field: 'note', label: 'Note', transform: formatNoteText },
                     ],
                     sortBy: 'datetime',
                     sortDirection: 'desc',

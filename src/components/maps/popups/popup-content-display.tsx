@@ -441,9 +441,10 @@ const PopupContentDisplayInner = ({ feature, layout, layer, bulkRelatedData, rel
                 </Tooltip>
             </TooltipProvider>
         ) : label;
+        const hideLabel = Boolean(currentConfig && 'hideLabel' in currentConfig && currentConfig.hideLabel);
         const content = (
             <div key={`feature-item-${label}-${index}`} className="flex flex-col">
-                <p className="font-bold underline text-foreground">{labelContent}</p>
+                {!hideLabel && <p className="font-bold underline text-foreground">{labelContent}</p>}
                 <div className="break-words text-foreground/80">
                     {hasColorStyling ? (
                         <span className={colorStyle.className} style={colorStyle.style}>

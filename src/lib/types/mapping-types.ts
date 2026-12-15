@@ -44,6 +44,8 @@ interface BaseFieldConfig {
     type: 'string' | 'number' | 'date' | 'custom';
     /** Tooltip text shown on hover over the field label */
     description?: string;
+    /** Hide the property title/label in the popup (e.g. for standalone link fields) */
+    hideLabel?: boolean;
     /** Whether this field is sortable in the table. Defaults to true for string/number/date, false for custom. */
     sortable?: boolean;
     /**

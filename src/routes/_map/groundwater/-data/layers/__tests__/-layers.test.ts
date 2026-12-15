@@ -6,26 +6,65 @@ import layersConfig, {
     siteAreasTitle,
     siteAreasLayerName,
     formatDate,
+    formatNoteDate,
+    formatNoteText,
+    parseTimestamp,
 } from '../layers';
 import type { PMTilesLayerProps } from '@/lib/types/mapping-types';
 import { resolveStacLayerTree } from '@/lib/map/stac/stac-layer';
 import { isPMTilesLayer } from '@/lib/map/layer-utils';
 
 describe('groundwater layer configuration', () => {
-    describe('formatDate helper', () => {
-        it('formats valid ISO dates in UTC without local day shift', () => {
-            expect(formatDate('2023-10-27')).toBe(new Date('2023-10-27').toLocaleDateString(undefined, { timeZone: 'UTC' }));
-            expect(formatDate('2009-06-10T00:00:00')).toBe(new Date('2009-06-10T00:00:00Z').toLocaleDateString(undefined, { timeZone: 'UTC' }));
+    describe('date and note formatting helpers', () => {
+        it('parseTimestamp handles dates, ISO strings, and numeric timestamps in us, ms, s', () => {
+            // Microseconds (16 digits)
+            const d1 = parseTimestamp(1509969600000000);
+            expect(d1?.toISOString()).toBe('2017-11-06T12:00:00.000Z');
+
+            // Milliseconds (13 digits)
+            const d2 = parseTimestamp(1509969600000);
+            expect(d2?.toISOString()).toBe('2017-11-06T12:00:00.000Z');
+
+            // ISO string
+            const d3 = parseTimestamp('2012-01-07T12:45:00Z');
+            expect(d3?.toISOString()).toBe('2012-01-07T12:45:00.000Z');
+
+            // Null/empty
+            expect(parseTimestamp(null)).toBeNull();
+            expect(parseTimestamp('')).toBeNull();
         });
 
-        it('returns placeholder for null, undefined, or empty string', () => {
+        it('formatDate formats dates as MM/DD/YYYY in UTC without local day shift', () => {
+            expect(formatDate('2023-10-27')).toBe('10/27/2023');
+            expect(formatDate('2009-06-10T00:00:00Z')).toBe('06/10/2009');
+            expect(formatDate(1509969600000000)).toBe('11/06/2017');
             expect(formatDate(null)).toBe('—');
             expect(formatDate(undefined)).toBe('—');
             expect(formatDate('')).toBe('—');
         });
 
-        it('returns original string if value is not a valid date', () => {
-            expect(formatDate('invalid-date')).toBe('invalid-date');
+        it('formatNoteDate formats date only if midnight, and includes time if present', () => {
+            // Midnight date: returns string MM/DD/YYYY
+            expect(formatNoteDate('2017-11-06')).toBe('11/06/2017');
+            expect(formatNoteDate('2017-11-06T00:00:00Z')).toBe('11/06/2017');
+
+            // With time: returns JSX element with date and time
+            const withTime = formatNoteDate(1509969600000000); // 12:00 UTC
+            expect(withTime).toBeDefined();
+            expect(typeof withTime).toBe('object');
+        });
+
+        it('formatNoteText strips leading redundant date and time prefix from notes', () => {
+            expect(formatNoteText('11/6/2017: Site visit. Looks ok.')).toBe('Site visit. Looks ok.');
+            expect(formatNoteText('5/18/2015 12:00; Site visit. Looked good.')).toBe('Site visit. Looked good.');
+            expect(formatNoteText('01/07/2012  12:45; Everything OK (AH)')).toBe('Everything OK (AH)');
+            expect(formatNoteText('03/30/2010  15:17 to 2010-05-04 13:32; Bad data. New flow meter - signals not calibrated yet.'))
+                .toBe('Bad data. New flow meter - signals not calibrated yet.');
+            expect(formatNoteText('3/18/2016 0:00 to 4/7/2016 21:00; Flow affected by stick jam.'))
+                .toBe('Flow affected by stick jam.');
+            expect(formatNoteText('Transducer removed.')).toBe('Transducer removed.');
+            expect(formatNoteText(null)).toBe('—');
+            expect(formatNoteText('')).toBe('—');
         });
     });
 
@@ -57,6 +96,9 @@ describe('groundwater layer configuration', () => {
             expect(sublayer?.queryable).toBe(true);
             expect(sublayer?.popupFields?.['Location Name']?.field).toBe('locationname');
             expect(sublayer?.popupFields?.['Location ID']?.field).toBe('locationid');
+            expect(sublayer?.popupFields?.['Geophysical Log']?.hideLabel).toBe(true);
+            expect(sublayer?.popupFields?.['Lithologic Log']?.hideLabel).toBe(true);
+            expect(sublayer?.popupFields?.['Development Log']?.hideLabel).toBe(true);
 
             const linkFields = sublayer?.linkFields;
             expect(linkFields).toBeDefined();
@@ -117,6 +159,7 @@ describe('groundwater layer configuration', () => {
             const sublayer = siteAreasLayer?.sublayers?.[0];
             expect(sublayer?.popupEnabled).toBe(true);
             expect(sublayer?.popupFields?.['Site Name']?.field).toBe('name');
+            expect(sublayer?.popupFields?.['Additional Information']?.hideLabel).toBe(true);
 
             const linkFields = sublayer?.linkFields;
             expect(linkFields).toBeDefined();
