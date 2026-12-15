@@ -5,12 +5,12 @@ export const NO_USGS_LINK_LABEL = 'No USGS link available';
 const USGS_EARTHQUAKE_HOST = 'earthquake.usgs.gov';
 const USGS_QFAULT_REPORTS_BASE_URL = `https://${USGS_EARTHQUAKE_HOST}/static/lfs/nshm/qfaults/Reports`;
 const RETIRED_CFUSION_PATH_RE = /^\/cfusion\/qfault\/show_report_AB(?:_archive)?\.cfm$/i;
-const STATIC_REPORT_PATH_RE = /^\/static\/lfs\/nshm\/qfaults\/Reports\/([^/]+)\.pdf$/i;
+const STATIC_REPORT_PATH_RE = /^\/static\/lfs\/nshm\/qfaults\/Reports\/(\d+)[a-z0-9]*\.pdf$/i;
 const FAULT_ID_RE = /^\d+$/;
 const SECTION_ID_RE = /^[a-z0-9]*$/;
 
-/** Fault/section IDs whose static report PDF does not exist on USGS (returns 403). */
-const MISSING_USGS_REPORT_IDS = new Set(['2546']);
+/** Fault IDs absent from the USGS report archive across all sections (return 403). */
+const MISSING_USGS_FAULT_IDS = new Set(['2546']);
 
 function getSearchParamCaseInsensitive(params: URLSearchParams, name: string): string {
     const target = name.toLowerCase();
@@ -55,15 +55,14 @@ export function resolveUsgsQfaultUrl(value: unknown): string | null {
             if (!FAULT_ID_RE.test(faultId) || !SECTION_ID_RE.test(sectionId)) {
                 return null;
             }
-            const reportId = `${faultId}${sectionId}`;
-            if (MISSING_USGS_REPORT_IDS.has(reportId)) {
+            if (MISSING_USGS_FAULT_IDS.has(faultId)) {
                 return null;
             }
-            return `${USGS_QFAULT_REPORTS_BASE_URL}/${reportId}.pdf`;
+            return `${USGS_QFAULT_REPORTS_BASE_URL}/${faultId}${sectionId}.pdf`;
         }
 
         const staticMatch = STATIC_REPORT_PATH_RE.exec(parsed.pathname);
-        if (staticMatch && MISSING_USGS_REPORT_IDS.has(staticMatch[1].toLowerCase())) {
+        if (staticMatch && MISSING_USGS_FAULT_IDS.has(staticMatch[1])) {
             return null;
         }
 

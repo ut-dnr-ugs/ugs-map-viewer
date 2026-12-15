@@ -100,10 +100,16 @@ describe('resolveUsgsQfaultUrl', () => {
         ).toBe('https://earthquake.usgs.gov/static/lfs/nshm/qfaults/Reports/2351a.pdf');
     });
 
-    it('returns null for fault 2546 which has no USGS report PDF', () => {
+    it('returns null for fault 2546 with or without a section_id since no USGS report PDF exists', () => {
         expect(
             resolveUsgsQfaultUrl(
                 'https://earthquake.usgs.gov/cfusion/qfault/show_report_AB.cfm?fault_id=2546&section_id=',
+            ),
+        ).toBeNull();
+
+        expect(
+            resolveUsgsQfaultUrl(
+                'https://earthquake.usgs.gov/cfusion/qfault/show_report_AB.cfm?fault_id=2546&section_id=a',
             ),
         ).toBeNull();
 
@@ -115,7 +121,19 @@ describe('resolveUsgsQfaultUrl', () => {
 
         expect(
             resolveUsgsQfaultUrl(
+                'https://earthquake.usgs.gov/static/lfs/nshm/qfaults/Reports/2546a.pdf',
+            ),
+        ).toBeNull();
+
+        expect(
+            resolveUsgsQfaultUrl(
                 'http://earthquake.usgs.gov/static/lfs/nshm/qfaults/Reports/2546.pdf',
+            ),
+        ).toBeNull();
+
+        expect(
+            resolveUsgsQfaultUrl(
+                'http://earthquake.usgs.gov/static/lfs/nshm/qfaults/Reports/2546a.pdf',
             ),
         ).toBeNull();
     });
