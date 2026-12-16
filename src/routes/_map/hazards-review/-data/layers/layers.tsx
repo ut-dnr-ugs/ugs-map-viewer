@@ -786,14 +786,16 @@ const floodAndDebrisWMSConfig: WMSLayerProps = {
     ],
 }
 
-const earthFissureLayerName = 'earthfissure_current';
+const earthFissureLayerName = 'hazards_earthfissure_review';
 const earthFissureWMSTitle = 'Earth Fissure Hazard';
 const earthFissureWMSConfig: WMSLayerProps = {
     type: 'wms',
     url: `${PROD_GEOSERVER_URL}/wms`,
     title: earthFissureWMSTitle,
     visible: false,
-    crs: 'EPSG:26912',
+    crs: 'EPSG:4326',
+    // Explicit style while GeoServer's default on hazards_earthfissure_review is still `generic`.
+    styleName: 'hazards_earthfissure_style',
     sublayers: [
         {
             name: `${HAZARDS_WORKSPACE}:${earthFissureLayerName}`,
