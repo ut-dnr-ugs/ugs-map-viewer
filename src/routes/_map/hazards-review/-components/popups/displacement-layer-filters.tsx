@@ -14,7 +14,6 @@ import {
     LOW_DATA_QUALS,
     DISPLACEMENT_LAYER_TYPES,
     TEMPORAL_COHERENCE_INFO,
-    getShortUnitForType,
     getStyleNameForType,
     isChartedType,
     isDisplacementLayerTitle,
@@ -46,35 +45,10 @@ function yearLabelFor(type: DisplacementType): string {
 }
 
 function isGreyedBasinStatus(status: BasinAvailabilityStatus): boolean {
-    return status === 'hidden-by-quality' || status === 'no-data-for-year' || status === 'below-threshold'
-}
-
-function basinStatusTag(status: BasinAvailabilityStatus, displayYear: string, thresholdIn: number, unit: string): string | null {
-    switch (status) {
-        case 'hidden-by-quality': return 'data quality'
-        case 'no-data-for-year': return displayYear ? `no ${displayYear} data` : 'no data for year'
-        case 'below-threshold': return `< ${thresholdIn.toFixed(1)} ${unit}`
-        case 'uplift-only': return 'uplift only'
-        default: return null
-    }
-}
-
-function formatGreyedBasinsHint(
-    statuses: ReadonlySet<BasinAvailabilityStatus>,
-    displayYear: string,
-    thresholdIn: number,
-    unit: string,
-): string | null {
-    const clauses: string[] = []
-    if (statuses.has('hidden-by-quality')) clauses.push('are hidden by Data quality under Refine')
-    if (statuses.has('no-data-for-year')) {
-        clauses.push(displayYear ? `have no measured data for ${displayYear}` : 'have no measured data for the selected year')
-    }
-    if (statuses.has('below-threshold')) clauses.push(`are below the ≥ ${thresholdIn.toFixed(1)} ${unit} threshold under Refine`)
-    if (clauses.length === 0) return null
-    if (clauses.length === 1) return `Greyed-out basins ${clauses[0]}.`
-    const last = clauses[clauses.length - 1]
-    return `Greyed-out basins ${clauses.slice(0, -1).join(', ')} or ${last}.`
+    return status === 'deadband-only'
+        || status === 'hidden-by-quality'
+        || status === 'no-data-for-year'
+        || status === 'below-threshold'
 }
 
 // Tap/click (not hover) so it works on touch; Radix handles focus, Escape and outside taps.
@@ -136,13 +110,10 @@ function DisplacementLayerFilters({ typeValue }: { typeValue: DisplacementType }
     // Empty string is a transient state only while features are still loading.
     const displayYear = effectiveYear && years.includes(effectiveYear) ? effectiveYear : (years[years.length - 1] ?? '')
     const thresholdIn = isCharted ? effective[typeValue] : 0
-    const unit = getShortUnitForType(typeValue)
 
     const {
         basins: basinAvailability,
         yearsByBasin,
-        zeroBound,
-        plotBinsLoaded,
         isLoading: basinsLoading,
         isError: basinsError,
     } = useDisplacementBasinAvailabilityForType(
@@ -154,34 +125,24 @@ function DisplacementLayerFilters({ typeValue }: { typeValue: DisplacementType }
         },
     )
 
-    const deadbandCount = useMemo(
-        () => basinAvailability.filter(b => b.status === 'deadband-only').length,
-        [basinAvailability],
-    )
     const availableBasins = useMemo(
-        () => basinAvailability.filter(b => b.status !== 'deadband-only' && !selectedBasins.has(b.basin)),
+        () => basinAvailability.filter(b => !selectedBasins.has(b.basin)),
         [basinAvailability, selectedBasins],
     )
-    const greyedHint = useMemo(() => {
-        const statuses = new Set<BasinAvailabilityStatus>()
-        for (const item of availableBasins) {
-            if (isGreyedBasinStatus(item.status)) statuses.add(item.status)
-        }
-        return formatGreyedBasinsHint(statuses, displayYear, thresholdIn, unit)
-    }, [availableBasins, displayYear, thresholdIn, unit])
+    const hasGreyedBasins = useMemo(
+        () => availableBasins.some(item => isGreyedBasinStatus(item.status)),
+        [availableBasins],
+    )
 
     let basinPlaceholder = 'Add a basin…'
     if (basinsError) basinPlaceholder = 'Basins unavailable'
     else if (basinsLoading) basinPlaceholder = 'Loading basins…'
-    else if (availableBasins.length === 0) {
-        if (selectedBasins.size > 0) basinPlaceholder = 'All basins selected'
-        else if (basinAvailability.length > 0) basinPlaceholder = 'No basins above uncertainty'
-    }
+    else if (availableBasins.length === 0 && selectedBasins.size > 0) basinPlaceholder = 'All basins selected'
 
     // Mutual graying between the basin and year pickers: once basins are
     // selected, years with no visible measured data for ANY selected basin grey
-    // out (union, not intersection). Basins hidden only by active year, Data
-    // quality, or threshold filters stay selectable so reviewers can inspect them.
+    // out (union, not intersection). Greyed options stay selectable so reviewers
+    // can inspect why a basin has no plotted data or switch years after picking it.
     const yearsWithDataForSelectedBasins = useMemo(() => {
         if (selectedBasins.size === 0) return null
         const union = new Set<string>()
@@ -199,6 +160,7 @@ function DisplacementLayerFilters({ typeValue }: { typeValue: DisplacementType }
     // chevron disclosure used elsewhere (CollapsibleSection, popup-content-display).
     const [refineOpen, setRefineOpen] = useState(false)
     const refineId = useId()
+    const mutedBasinDescId = useId()
     const refineDirty = dataQualsDirty || (isCharted && rawThreshold !== null)
 
     function resetLocal() {
@@ -261,17 +223,15 @@ function DisplacementLayerFilters({ typeValue }: { typeValue: DisplacementType }
                     <SelectContent>
                         {availableBasins.map(item => {
                             const isMuted = isGreyedBasinStatus(item.status)
-                            const tag = basinStatusTag(item.status, displayYear, thresholdIn, unit)
                             return (
                                 <SelectItem
                                     key={item.basin}
                                     value={item.basin}
-                                    textValue={item.basin}
                                     data-muted={isMuted ? 'true' : undefined}
+                                    aria-describedby={isMuted ? mutedBasinDescId : undefined}
                                     className={cn(isMuted && 'text-muted-foreground italic')}
                                 >
                                     {item.basin}
-                                    {tag && <span className="ml-1.5 text-xs text-muted-foreground">· {tag}</span>}
                                 </SelectItem>
                             )
                         })}
@@ -280,14 +240,11 @@ function DisplacementLayerFilters({ typeValue }: { typeValue: DisplacementType }
                 {basinsError && (
                     <p className="text-xs text-destructive">Failed to load basins.</p>
                 )}
-                {greyedHint && (
-                    <p className="text-xs text-muted-foreground">{greyedHint}</p>
-                )}
-                {plotBinsLoaded && deadbandCount > 0 && (
-                    <p className="text-xs text-muted-foreground">
-                        {deadbandCount} {deadbandCount === 1 ? 'basin' : 'basins'} within{' '}
-                        {zeroBound != null && zeroBound > 0 ? `±${Number(zeroBound.toFixed(2))} ${unit} uncertainty` : 'uncertainty'} omitted.
-                    </p>
+                {!basinsLoading && !basinsError && hasGreyedBasins && (
+                    <>
+                        <span id={mutedBasinDescId} className="sr-only">No visible data in the current filters</span>
+                        <p className="text-xs text-muted-foreground">Greyed-out basins have no visible data in the current filters.</p>
+                    </>
                 )}
             </div>
 

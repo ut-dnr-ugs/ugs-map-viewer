@@ -157,12 +157,12 @@ describe('DisplacementLayerFilters empty-basin handling', () => {
         return render
     }
 
-    it('omits deadband-only basins from the dropdown, greys out quality/year-filtered basins, and updates dynamically when Low quality is toggled', () => {
+    it('keeps all basins listed with plain names, greys out within-error/quality/year basins, and updates dynamically when Low quality is toggled', () => {
         const client = createSeededClient()
         mountFilters(client)
 
-        // Note below dropdown reports the deadband-only basin count.
-        expect(container.textContent).toContain('1 basin within ±1 in uncertainty omitted.')
+        expect(container.textContent).toContain('Greyed-out basins have no visible data in the current filters.')
+        expect(container.textContent).not.toContain('omitted')
 
         // Open the basin dropdown to inspect options.
         const trigger = container.querySelector('button[aria-label="Add a basin to the filter"]') as HTMLButtonElement
@@ -173,27 +173,34 @@ describe('DisplacementLayerFilters empty-basin handling', () => {
         })
 
         const items = Array.from(document.querySelectorAll('[role="option"]'))
-        const labels = items.map(el => el.textContent ?? '')
-        expect(labels.some(t => t.includes('Antelope Valley'))).toBe(false)
-        expect(labels.some(t => t.includes('Cedar Valley'))).toBe(true)
+        expect(items.map(el => el.textContent)).toEqual([
+            'Antelope Valley',
+            'Cache Valley',
+            'Cedar Valley',
+            'Older Basin',
+            'Uplift Basin',
+        ])
 
-        const cacheItem = items.find(el => (el.textContent ?? '').includes('Cache Valley'))
-        expect(cacheItem).toBeDefined()
+        const antelopeItem = items.find(el => el.textContent === 'Antelope Valley')
+        expect(antelopeItem?.getAttribute('data-muted')).toBe('true')
+        expect(antelopeItem?.getAttribute('data-disabled')).toBeNull()
+        expect(antelopeItem?.classList.contains('opacity-50')).toBe(false)
+        const descId = antelopeItem?.getAttribute('aria-describedby')
+        expect(descId).toBeTruthy()
+        expect(document.getElementById(descId ?? '')?.textContent).toBe('No visible data in the current filters')
+
+        const cacheItem = items.find(el => el.textContent === 'Cache Valley')
         expect(cacheItem?.getAttribute('data-muted')).toBe('true')
-        expect(cacheItem?.classList.contains('opacity-50')).toBe(false)
-        expect(cacheItem?.textContent).toContain('data quality')
+        expect(cacheItem?.getAttribute('data-disabled')).toBeNull()
 
-        const olderItem = items.find(el => (el.textContent ?? '').includes('Older Basin'))
-        expect(olderItem).toBeDefined()
+        const cedarItem = items.find(el => el.textContent === 'Cedar Valley')
+        expect(cedarItem?.getAttribute('data-muted')).toBeNull()
+
+        const olderItem = items.find(el => el.textContent === 'Older Basin')
         expect(olderItem?.getAttribute('data-muted')).toBe('true')
-        expect(olderItem?.classList.contains('opacity-50')).toBe(false)
-        expect(olderItem?.textContent).toContain('2024')
 
-        const upliftItem = items.find(el => (el.textContent ?? '').includes('Uplift Basin'))
-        expect(upliftItem).toBeDefined()
+        const upliftItem = items.find(el => el.textContent === 'Uplift Basin')
         expect(upliftItem?.getAttribute('data-muted')).toBeNull()
-        expect(upliftItem?.classList.contains('opacity-50')).toBe(false)
-        expect(upliftItem?.textContent).toContain('uplift only')
 
         // Close dropdown, open Refine, and toggle Low quality ON.
         act(() => {
@@ -209,7 +216,7 @@ describe('DisplacementLayerFilters empty-basin handling', () => {
         expect(lowQualCheckbox).not.toBeNull()
         act(() => lowQualCheckbox.click())
 
-        // Re-open the basin dropdown: Cache Valley is now active (no longer muted).
+        // Re-open the basin dropdown: Cache Valley is now active (no longer muted), Antelope Valley stays muted.
         const triggerAfter = container.querySelector('button[aria-label="Add a basin to the filter"]') as HTMLButtonElement | null
         expect(triggerAfter).not.toBeNull()
         act(() => {
@@ -217,22 +224,26 @@ describe('DisplacementLayerFilters empty-basin handling', () => {
             triggerAfter?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
         })
         const itemsAfter = Array.from(document.querySelectorAll('[role="option"]'))
-        const cacheAfter = itemsAfter.find(el => (el.textContent ?? '').includes('Cache Valley'))
+        const cacheAfter = itemsAfter.find(el => el.textContent === 'Cache Valley')
         expect(cacheAfter).toBeDefined()
         expect(cacheAfter?.getAttribute('data-muted')).toBeNull()
+        const antelopeAfter = itemsAfter.find(el => el.textContent === 'Antelope Valley')
+        expect(antelopeAfter?.getAttribute('data-muted')).toBe('true')
     })
 
-    it('shows a loading placeholder while WFS features are pending instead of claiming no basins above uncertainty', () => {
+    it('shows a disabled loading placeholder while WFS features are pending and hides the greyed-out caption', () => {
         vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}))
         const pendingClient = new QueryClient({
             defaultOptions: { queries: { retry: false } },
         })
         mountFilters(pendingClient)
+        const trigger = container.querySelector('button[aria-label="Add a basin to the filter"]') as HTMLButtonElement | null
+        expect(trigger?.disabled).toBe(true)
         expect(container.textContent).toContain('Loading basins…')
-        expect(container.textContent).not.toContain('No basins above uncertainty')
+        expect(container.textContent).not.toContain('Greyed-out basins')
     })
 
-    it('surfaces an error message when the displacement query fails', async () => {
+    it('surfaces an error message and disables the select when the displacement query fails', async () => {
         vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('WFS 500'))
         const errorClient = new QueryClient({
             defaultOptions: { queries: { retry: false } },
@@ -241,8 +252,11 @@ describe('DisplacementLayerFilters empty-basin handling', () => {
         await act(async () => {
             await new Promise(resolve => setTimeout(resolve, 0))
         })
+        const trigger = container.querySelector('button[aria-label="Add a basin to the filter"]') as HTMLButtonElement | null
+        expect(trigger?.disabled).toBe(true)
+        expect(container.textContent).toContain('Basins unavailable')
         expect(container.textContent).toContain('Failed to load basins.')
-        expect(container.textContent).not.toContain('No basins above uncertainty')
+        expect(container.textContent).not.toContain('Greyed-out basins')
     })
 })
 
@@ -276,10 +290,11 @@ describe('DisplacementLayerCharts empty-state explanations', () => {
         })
     }
 
-    it('explains uncertainty deadband when a deadband-only basin is selected', () => {
+    it('explains measurement error range when a within-error basin is selected', () => {
         setBasinFilter('Cumulative', ['Antelope Valley'])
         mountCharts(createSeededClient())
-        expect(container.textContent).toContain('All measurements in Antelope Valley fall within the ±1 in uncertainty deadband.')
+        expect(container.textContent).toContain('All measurements in Antelope Valley fall within the ±1 in error range.')
+        expect(container.textContent?.toLowerCase()).not.toContain('deadband')
     })
 
     it('explains Data quality filtering when an unconfirmed low-quality basin is selected', () => {
@@ -346,10 +361,11 @@ describe('DisplacementRateStats empty-state explanations', () => {
         })
     }
 
-    it('explains ±0.3 in/year uncertainty deadband for Antelope Valley on Rate', () => {
+    it('explains ±0.3 in/year error range for Antelope Valley on Rate without using deadband jargon', () => {
         setBasinFilter('Vertical Displacement Rate', ['Antelope Valley'])
         mountRate(createSeededClient())
-        expect(container.textContent).toContain('All measurements in Antelope Valley fall within the ±0.3 in/year uncertainty deadband.')
+        expect(container.textContent).toContain('All measurements in Antelope Valley fall within the ±0.3 in/year error range.')
+        expect(container.textContent?.toLowerCase()).not.toContain('deadband')
     })
 
     it('explains Data quality filtering for Cache Valley on Rate', () => {
@@ -361,13 +377,14 @@ describe('DisplacementRateStats empty-state explanations', () => {
     it('explains uplift-only for Uplift Basin on Rate', () => {
         setBasinFilter('Vertical Displacement Rate', ['Uplift Basin'])
         mountRate(createSeededClient())
-        expect(container.textContent).toContain('Measured uplift only in Uplift Basin in 2024 — no subsidence above the rate deadband.')
+        expect(container.textContent).toContain('Measured uplift only in Uplift Basin in 2024 — no subsidence above the error range.')
     })
 
-    it('explains empty state in Rate analysis pop-out mode', () => {
+    it('explains empty state in Rate analysis pop-out mode without using deadband jargon', () => {
         setBasinFilter('Vertical Displacement Rate', ['Antelope Valley'])
         mountRate(createSeededClient(), 'analysis')
-        expect(container.textContent).toContain('All measurements in Antelope Valley fall within the ±0.3 in/year uncertainty deadband.')
+        expect(container.textContent).toContain('All measurements in Antelope Valley fall within the ±0.3 in/year error range.')
+        expect(container.textContent?.toLowerCase()).not.toContain('deadband')
     })
 
     it('surfaces an error banner on Rate when queries fail', async () => {

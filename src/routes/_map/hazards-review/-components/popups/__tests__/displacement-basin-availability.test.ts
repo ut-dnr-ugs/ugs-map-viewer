@@ -367,13 +367,13 @@ describe('hasHiddenUnconfirmedLow', () => {
 })
 
 describe('formatEmptyDisplacementMessage', () => {
-    it('explains uncertainty deadband with the bound and unit', () => {
+    it('explains measurement error range with the bound and unit without using deadband jargon', () => {
         expect(formatEmptyDisplacementMessage({
             reason: 'deadband-only',
             scopeLabel: 'Antelope Valley',
             zeroBound: 1,
             unit: 'in',
-        })).toBe('All measurements in Antelope Valley fall within the ±1 in uncertainty deadband.')
+        })).toBe('All measurements in Antelope Valley fall within the ±1 in error range.')
 
         expect(formatEmptyDisplacementMessage({
             reason: 'deadband-only',
@@ -381,7 +381,7 @@ describe('formatEmptyDisplacementMessage', () => {
             zeroBound: 0.3,
             unit: 'in/year',
             isRate: true,
-        })).toBe('All measurements in Antelope Valley fall within the ±0.3 in/year uncertainty deadband.')
+        })).toBe('All measurements in Antelope Valley fall within the ±0.3 in/year error range.')
     })
 
     it('explains Data quality filtering and points to Low quality only when unconfirmed low is excluded', () => {
@@ -413,7 +413,13 @@ describe('formatEmptyDisplacementMessage', () => {
             scopeLabel: 'Uplift Basin',
             unit: 'in/year',
             isRate: true,
-        })).toBe('Measured uplift only in Uplift Basin — no subsidence above the rate deadband.')
+        })).toBe('Measured uplift only in Uplift Basin — no subsidence above the error range.')
+
+        expect(formatEmptyDisplacementMessage({
+            reason: 'no-features',
+            unit: 'in/year',
+            isRate: true,
+        })).toBe('No basins above the error range in the current filters.')
 
         expect(formatEmptyDisplacementMessage({
             reason: 'no-data-for-year',

@@ -415,8 +415,8 @@ export function formatEmptyDisplacementMessage({
     switch (reason) {
         case 'deadband-only':
             return zeroBound != null && zeroBound > 0
-                ? `All measurements${inScope} fall within the ±${formatBound(zeroBound)} ${unit} uncertainty deadband.`
-                : `All measurements${inScope} fall within the measurement uncertainty deadband.`
+                ? `All measurements${inScope} fall within the ±${formatBound(zeroBound)} ${unit} error range.`
+                : `All measurements${inScope} fall within the measurement error range.`
         case 'hidden-by-quality':
             return unconfirmedLowExcluded
                 ? `Measured displacement${inScope} is hidden by Data quality under Refine (enable Low quality to show unconfirmed contours).`
@@ -424,7 +424,7 @@ export function formatEmptyDisplacementMessage({
         case 'uplift-only': {
             const yearPhrase = year ? ` in ${year}` : ''
             return isRate
-                ? `Measured uplift only${inScope}${yearPhrase} — no subsidence above the rate deadband.`
+                ? `Measured uplift only${inScope}${yearPhrase} — no subsidence above the error range.`
                 : `Measured uplift only${inScope}${yearPhrase} — no subsidence to plot.`
         }
         case 'no-data-for-year':
@@ -435,7 +435,7 @@ export function formatEmptyDisplacementMessage({
             return `Measured displacement${inScope} is below the ≥ ${(threshold ?? 0).toFixed(1)} ${unit} threshold under Refine.`
         case 'no-features':
             return isRate
-                ? 'No basins above the rate deadband in the current filters.'
+                ? 'No basins above the error range in the current filters.'
                 : 'No measured subsidence in the current filters.'
     }
 }
@@ -452,8 +452,6 @@ export function useDisplacementBasinAvailabilityForType(
         threshold?: number
     },
 ): DisplacementBasinAvailabilityResult & {
-    zeroBound: number | null
-    plotBinsLoaded: boolean
     isLoading: boolean
     isError: boolean
 } {
@@ -469,7 +467,6 @@ export function useDisplacementBasinAvailabilityForType(
         isError: binsError,
     } = useDisplacementSldBins(styleName)
     const plotBins = useMemo(() => sldBins.filter(b => !b.isZero), [sldBins])
-    const zeroBound = useMemo(() => getZeroBound(sldBins), [sldBins])
 
     const classified = useMemo(
         () => classifyBasinsForType(features, { type, plotBins, excludedQuals, effectiveYear, threshold }),
@@ -478,8 +475,6 @@ export function useDisplacementBasinAvailabilityForType(
 
     return {
         ...classified,
-        zeroBound,
-        plotBinsLoaded: plotBins.length > 0,
         isLoading: featuresLoading || binsLoading,
         isError: featuresError || binsError,
     }

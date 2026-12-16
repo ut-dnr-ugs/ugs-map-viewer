@@ -185,7 +185,7 @@ export function DisplacementRateStats({ layerTitle, mode = 'panel' }: { layerTit
     }, [isLoading, distinctBasins, rawScoped, plotBins, excludedQuals, year, emptyScopeLabel, zeroBound, unit])
 
     const rankingEmptyText = useMemo(() => {
-        if (isLoading || basinsByRate.length > 0) return 'No basins above the rate deadband.'
+        if (isLoading || basinsByRate.length > 0) return 'No basins above the error range.'
         const reason = diagnoseEmptyDisplacement({
             rawScoped: features,
             plotBins,
@@ -210,7 +210,7 @@ export function DisplacementRateStats({ layerTitle, mode = 'panel' }: { layerTit
     const kpiCards = (
         <>
             <KPI label="Max rate" value={isLoading ? '—' : `${fmt2(maxRate)} ${unit}`} sub="fastest basin" />
-            <KPI label="Subsiding Area" value={isLoading ? '—' : `${fmt1(totalAreaSqMi)} mi²`} sub="above deadband" />
+            <KPI label="Subsiding Area" value={isLoading ? '—' : `${fmt1(totalAreaSqMi)} mi²`} sub="above error range" />
             <KPI label="Basins" value={isLoading ? '—' : String(distinctBasins)} sub="distinct in filter" />
             <KPI label="Period" value={isLoading ? '—' : (period ? `${period.from} – ${period.to}` : '—')} sub="years covered" />
         </>
@@ -267,7 +267,7 @@ export function DisplacementRateStats({ layerTitle, mode = 'panel' }: { layerTit
         : `${distinctBasins} ${distinctBasins === 1 ? 'basin' : 'basins'}`
     let summaryLine: string
     if (isLoading) summaryLine = 'Loading…'
-    else if (distinctBasins === 0) summaryLine = summaryEmptyMessage ?? 'No basins above the rate deadband in the current filters.'
+    else if (distinctBasins === 0) summaryLine = summaryEmptyMessage ?? 'No basins above the error range in the current filters.'
     else summaryLine = `Land in ${whereText} is subsiding at up to ${fmt2(maxRate)} in/year, and about ${fmt1(totalAreaSqMi)} mi² is subsiding now.`
 
     return (
@@ -326,7 +326,7 @@ export function DisplacementRateStats({ layerTitle, mode = 'panel' }: { layerTit
                 <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">How much · area subsiding</p>
                 <div className="flex items-baseline gap-2">
                     <span className="text-2xl font-semibold tabular-nums text-foreground">{isLoading || distinctBasins === 0 ? '—' : fmt1(totalAreaSqMi)}</span>
-                    <span className="text-xs text-muted-foreground">mi² · above the rate deadband</span>
+                    <span className="text-xs text-muted-foreground">mi² · above the error range</span>
                 </div>
                 <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
                     <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" /> Shaded on the map.
