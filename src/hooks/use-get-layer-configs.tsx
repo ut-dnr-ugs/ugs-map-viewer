@@ -6,11 +6,10 @@ import { reviewCatalogGroup, reviewCatalogQueryOptions } from "@/lib/map/stac/re
 import { useGetCurrentPage } from "./use-get-current-page";
 
 // The /review-stac page's layers ARE the review STAC catalog (auto-discovered), not a static per-page
-// config. Same-origin behind IAP. Empty outside IAP (fetch fails) so the page just shows no layers.
+// config. Same-origin behind IAP.
 const REVIEW_STAC_PAGE = 'review-stac';
 const loadReviewStacLayers = async (queryClient: QueryClient): Promise<LayerProps[]> => {
-    const catalog = await queryClient.fetchQuery(reviewCatalogQueryOptions()).catch(() => null);
-    if (!catalog) return [];
+    const catalog = await queryClient.fetchQuery(reviewCatalogQueryOptions());
     const group = reviewCatalogGroup(catalog.items, async (itemId) => {
         const fresh = await queryClient.fetchQuery(reviewCatalogQueryOptions());
         return fresh.items.find((i) => i.id === itemId);

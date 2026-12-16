@@ -16,7 +16,7 @@ import { queryOptions, useQueries } from '@tanstack/react-query'
 import { Source, Layer, useMap, type LayerProps } from 'react-map-gl/maplibre'
 import type * as maplibregl from 'maplibre-gl'
 import type { PMTilesLayerProps, PMTilesRender } from '@/lib/types/mapping-types'
-import { convertFilter } from '@maplibre/maplibre-gl-style-spec'
+import { convertFilter, type FilterSpecification } from '@maplibre/maplibre-gl-style-spec'
 import { buildFragmentLayerSpec, zoomRangeToBounds } from '@/lib/map/layer-utils'
 import { baseOpacityOf, scaledOpacityPaint } from '@/lib/map/scale-opacity'
 import type { WfsLayerFeature } from '@/hooks/use-wfs-layer-data'
@@ -75,7 +75,8 @@ export function activeRenderOf(layer: PMTilesLayerProps, activeSymbology?: strin
 const styleFragmentCache = new Map<string, Promise<StyleFragment>>()
 
 export function fetchStyleFragment(styleUrl: string): Promise<StyleFragment> {
-    let pending = styleFragmentCache.get(styleUrl)
+    const key = styleUrl.split('?')[0]
+    let pending = styleFragmentCache.get(key)
     if (!pending) {
         pending = fetch(styleUrl)
             .then(res => {
@@ -84,17 +85,17 @@ export function fetchStyleFragment(styleUrl: string): Promise<StyleFragment> {
                 return fragment
             })
             .catch(err => {
-                styleFragmentCache.delete(styleUrl)
+                styleFragmentCache.delete(key)
                 throw err
             })
-        styleFragmentCache.set(styleUrl, pending)
+        styleFragmentCache.set(key, pending)
     }
     return pending
 }
 
 /** A render's style fragment. Shared so the legend reads the same cached fragment the map draws. */
 export const styleFragmentQueryOptions = (styleUrl: string | undefined) => queryOptions({
-    queryKey: ['pmtiles-style-fragment', styleUrl ?? ''],
+    queryKey: ['pmtiles-style-fragment', styleUrl ? styleUrl.split('?')[0] : ''],
     queryFn: async (): Promise<StyleFragment> => {
         if (!styleUrl) throw new Error('PMTiles render has no styleUrl')
         return fetchStyleFragment(styleUrl)
@@ -400,7 +401,7 @@ export function buildPmtilesLayerSpecs({
 
 const FALLBACK_COLOR = '#9ca3af'
 
-const isFilterSpecification = (v: unknown): v is maplibregl.FilterSpecification =>
+const isFilterSpecification = (v: unknown): v is FilterSpecification =>
     typeof v === 'boolean' || (Array.isArray(v) && typeof v[0] === 'string')
 
 const CLASSIFYING_TYPES = new Set(['fill', 'line', 'circle'])
@@ -429,9 +430,9 @@ export function buildPmtilesUnclassifiedSpecs({
         l => (l['source-layer'] == null || l['source-layer'] === layer.sourceLayer) && CLASSIFYING_TYPES.has(l.type),
     )
     const hasCatchAll = ruleLayers.some(l => !l.filter)
-    const ruleFilters = ruleLayers.map(l => l.filter).filter((f): f is maplibregl.ExpressionSpecification => isFilterSpecification(f)).map(f => convertFilter(f))
+    const ruleFilters = ruleLayers.flatMap(l => isFilterSpecification(l.filter) ? [convertFilter(l.filter)] : [])
     if (hasCatchAll || ruleFilters.length === 0) return []
-    const extra = [layer.featureFilter, layerFilter].filter(isFilterSpecification).map(f => convertFilter(f))
+    const extra = [layer.featureFilter, layerFilter].flatMap(f => isFilterSpecification(f) ? [convertFilter(f)] : [])
     const unclassified = (geometry: maplibregl.ExpressionSpecification): maplibregl.ExpressionSpecification =>
         ['all', geometry, ['!', ['any', ...ruleFilters]], ...extra]
     const base = {
@@ -527,8 +528,8 @@ export function PMTilesLayerSource({
     }, [layer.polygonLabels, layer.sourceLayer, hidden, mapRef, sourceId, labelSourceId])
 
     const specs = [
-        ...buildPmtilesLayerSpecs({ layer, fragment, layerFilter, hidden, opacity, styleOverride }),
         ...(layer.unclassifiedFallback ? buildPmtilesUnclassifiedSpecs({ layer, fragment, layerFilter, hidden, opacity, styleOverride }) : []),
+        ...buildPmtilesLayerSpecs({ layer, fragment, layerFilter, hidden, opacity, styleOverride }),
     ]
     const isLabel = (spec: LayerProps) => 'source' in spec && spec.source === labelSourceId
     const labelSpecs = specs.filter(isLabel)

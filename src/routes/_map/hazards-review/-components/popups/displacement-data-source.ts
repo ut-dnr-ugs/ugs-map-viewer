@@ -61,7 +61,7 @@ export function parseGlStyleBins(style: {
         const key = `${b.min}|${b.max}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        // Rule identity comes from the style's metadata (ugs-styles #12). The deadband can't be inferred
+        // Rule identity comes from the style's metadata. The deadband can't be inferred
         // from bounds: velocity's class_9 ([-0.075, 0.075]) also spans zero but is real data.
         const meta = l.metadata ?? {};
         const name = meta['ugs:rule'], title = meta['ugs:title'];

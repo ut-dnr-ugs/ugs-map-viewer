@@ -11,7 +11,7 @@ import { layerPanelPlugin } from './layer-panels'
  * LayerFilterPanel, then its plug-in's bespoke stats + legend if it registered one.
  */
 export function ReviewStacLayers() {
-  const { layerConfigs, isLoading } = useGetLayerConfigs('review-stac')
+  const { layerConfigs, isLoading, error } = useGetLayerConfigs('review-stac')
 
   const find = (title: string) => findPMTilesLayerByTitle(layerConfigs ?? [], title)
 
@@ -40,6 +40,14 @@ export function ReviewStacLayers() {
 
   if (isLoading) {
     return <div className="p-2 text-sm text-muted-foreground">Loading review layers…</div>
+  }
+
+  if (error) {
+    return (
+      <div className="p-4 text-sm text-destructive">
+        Failed to load review catalog: {error.message}
+      </div>
+    )
   }
 
   return (

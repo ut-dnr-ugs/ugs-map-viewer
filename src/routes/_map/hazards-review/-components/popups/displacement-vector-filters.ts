@@ -20,7 +20,7 @@ export function useDisplacementVectorFilter(type: DisplacementType): ExpressionS
         if (year) clauses.push(['==', ['to-string', ['get', 'year']], String(year)])
         if (isChartedType(type) && effective[type] > 0) {
             const t = effective[type]
-            const v: ExpressionSpecification = ['to-number', ['get', 'value_inches']]
+            const v: ExpressionSpecification = ['to-number', ['get', 'value_inches'], 0]
             clauses.push(['any', ['>=', v, t], ['<=', v, -t]])
         }
         const basins = basinsByType[type]

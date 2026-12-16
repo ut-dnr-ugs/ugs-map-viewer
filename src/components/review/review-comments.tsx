@@ -4,7 +4,7 @@
  * hang off. Renders nothing without an IAP identity (`/whoami`).
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import React, { useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useWhoami } from '@/hooks/use-whoami';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -119,16 +119,21 @@ export function ReviewComments({ itemId, label = 'Review comments', target }: {
         {roots.map((root) => (
           <li key={root.id} className="rounded border bg-background p-1.5">
             <CommentRow c={root} myEmail={email}
-              onToggle={() => toggle.mutate(root)} onDelete={() => remove.mutate(root.id)} />
+              onToggle={() => toggle.mutate(root)} onDelete={() => remove.mutate(root.id)}
+              isToggling={toggle.isPending && toggle.variables?.id === root.id}
+              isDeleting={remove.isPending && remove.variables === root.id} />
             {(repliesByRoot.get(root.id) ?? []).map((r) => (
               <div key={r.id} className="mt-1.5 border-l-2 pl-2">
-                <CommentRow c={r} myEmail={email} onDelete={() => remove.mutate(r.id)} />
+                <CommentRow c={r} myEmail={email} onDelete={() => remove.mutate(r.id)}
+                  isDeleting={remove.isPending && remove.variables === r.id} />
               </div>
             ))}
             <ReplyBox onReply={(text) => reply.mutateAsync({ parentId: root.id, body: text })} />
           </li>
         ))}
       </ul>
+      {toggle.error && <p className="mt-1 text-destructive">Failed to update status: {toggle.error instanceof Error ? toggle.error.message : String(toggle.error)}</p>}
+      {remove.error && <p className="mt-1 text-destructive">Failed to delete comment: {remove.error instanceof Error ? remove.error.message : String(remove.error)}</p>}
 
       <div className="relative mt-2 flex gap-1.5">
         {mentions.length > 0 && (
@@ -165,8 +170,9 @@ function renderBody(text: string) {
   );
 }
 
-function CommentRow({ c, myEmail, onToggle, onDelete }: {
+function CommentRow({ c, myEmail, onToggle, onDelete, isToggling, isDeleting }: {
   c: Comment; myEmail: string | null; onToggle?: () => void; onDelete: () => void;
+  isToggling?: boolean; isDeleting?: boolean;
 }) {
   return (
     <>
@@ -177,8 +183,26 @@ function CommentRow({ c, myEmail, onToggle, onDelete }: {
       </div>
       <p className="mt-0.5 whitespace-pre-wrap text-foreground">{renderBody(c.body)}</p>
       <div className="mt-1 flex gap-3 text-xs">
-        {onToggle && <button type="button" className="text-primary hover:underline" onClick={onToggle}>{c.status === 'resolved' ? 'reopen' : 'resolve'}</button>}
-        {myEmail === c.author && <button type="button" className="text-destructive hover:underline" onClick={onDelete}>delete</button>}
+        {onToggle && (
+          <button
+            type="button"
+            disabled={isToggling || isDeleting}
+            className="text-primary hover:underline disabled:opacity-50"
+            onClick={onToggle}
+          >
+            {isToggling ? '…' : c.status === 'resolved' ? 'reopen' : 'resolve'}
+          </button>
+        )}
+        {myEmail === c.author && (
+          <button
+            type="button"
+            disabled={isToggling || isDeleting}
+            className="text-destructive hover:underline disabled:opacity-50"
+            onClick={onDelete}
+          >
+            {isDeleting ? '…' : 'delete'}
+          </button>
+        )}
       </div>
     </>
   );
