@@ -3,6 +3,17 @@ import type { SwatchShape } from '@/lib/legend/swatch-shape'
 
 const FALLBACK_COLOR = '#bdbdbd'
 
+/** An entry's sprite icon: its own, else the one every grouped item shares. */
+export function entryIcon(e: LegendEntry): string | undefined {
+    if (e.icon) return e.icon
+    const icons = new Set(e.values?.map(v => v.icon))
+    return icons.size === 1 ? [...icons][0] : undefined
+}
+
+/** Whether any entry or grouped item draws a sprite icon, so the sprite sheet is worth fetching. */
+export const legendHasIcons = (entries: readonly LegendEntry[]) =>
+    entries.some(e => !!e.icon || !!e.values?.some(v => !!v.icon))
+
 /** Swatch colour, outline, shape, sprite icon, and display text per field value, from a render's legend. */
 export function legendLookups(entries: readonly LegendEntry[]) {
     const color = new Map<string, string>()

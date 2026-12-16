@@ -5,7 +5,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { LegendSwatch, LegendSwatchGrid } from '@/components/maps/legend-swatch-grid'
 import { LEGEND_ROW_CLASS } from '@/lib/legend/legend-layout'
 import { swatchShapeOf, type SwatchShape } from '@/lib/legend/swatch-shape'
-import { legendLookups } from '@/lib/legend/legend-lookups'
+import { entryIcon, legendHasIcons, legendLookups } from '@/lib/legend/legend-lookups'
 import { spriteIconsQueryOptions, styleFragmentQueryOptions } from '@/components/maps/pmtiles-layer-source'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
@@ -111,7 +111,7 @@ export function SymbologyLegend({ layer, schema }: SymbologyLegendProps) {
     const field = mode ? schema.fields.find(f => f.field === mode.field) : undefined
     const modeEntries = mode?.entries ?? []
     const allShaped = modeEntries.length > 0 && modeEntries.every(e => e.shape != null)
-    const hasIcons = modeEntries.some(e => !!e.icon || !!e.values?.some(v => !!v.icon))
+    const hasIcons = legendHasIcons(modeEntries)
     const { data: fragment, isLoading: fragmentLoading } = useQuery(
         styleFragmentQueryOptions(!allShaped ? mode?.styleUrl : undefined),
     )
@@ -191,7 +191,7 @@ function CategoryLegendGrid(
     // Grouped render when any legend entry carries `values`; each entry becomes a colour group.
     const groups = useMemo<LegendGroup[] | null>(() =>
         entries.some(e => e.values && e.values.length)
-            ? entries.map(e => ({ key: e.label, label: e.label, color: e.color, stroke: e.stroke, shape: e.shape, icon: e.icon, values: e.values ?? [] }))
+            ? entries.map(e => ({ key: e.label, label: e.label, color: e.color, stroke: e.stroke, shape: e.shape, icon: entryIcon(e), values: e.values ?? [] }))
             : null
     , [entries])
 

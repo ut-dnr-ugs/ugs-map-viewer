@@ -38,6 +38,7 @@ import type { LayerProps, WMSLayerProps, COGLayerProps, PMTilesLayerProps } from
 import { parseStacBivariateLegend } from '@/components/maps/bivariate-legend'
 import { activeRenderOf, fetchSpriteIconUrls, fetchStyleFragment } from '@/components/maps/pmtiles-layer-source'
 import { swatchShapeOf, swatchSvgHtml, type SwatchShape } from '@/lib/legend/swatch-shape'
+import { entryIcon, legendHasIcons } from '@/lib/legend/legend-lookups'
 import { createSVGSymbol } from '@/lib/legend/symbol-generator'
 import { createRasterSymbol } from '@/lib/legend/symbolizers/raster'
 import { loadCogMetadata, deriveRange } from '@/hooks/use-cog-metadata'
@@ -158,7 +159,7 @@ async function fetchLegendDataForVisibleLayers(
         console.warn(`Failed to fetch style fragment for ${layerTitle}:`, e)
       }
     }
-    const hasIcons = render.legend.some(entry => !!entry.icon)
+    const hasIcons = legendHasIcons(render.legend)
     let spriteIcons: Record<string, string> | undefined
     if (hasIcons && render.sprite) {
       try {
@@ -169,14 +170,17 @@ async function fetchLegendDataForVisibleLayers(
     }
     results.push({
       layerTitle,
-      symbols: render.legend.map(entry => ({
-        label: entry.label,
-        svgHtml: swatchSvgHtml(entry.shape ?? fallbackShape, entry.color, entry.stroke, {
-          lineStyle: entry.lineStyle,
-          teeth: entry.teeth,
-          iconUrl: entry.icon ? spriteIcons?.[entry.icon] : undefined,
-        }),
-      })),
+      symbols: render.legend.map(entry => {
+        const icon = entryIcon(entry)
+        return {
+          label: entry.label,
+          svgHtml: swatchSvgHtml(entry.shape ?? fallbackShape, entry.color, entry.stroke, {
+            lineStyle: entry.lineStyle,
+            teeth: entry.teeth,
+            iconUrl: icon ? spriteIcons?.[icon] : undefined,
+          }),
+        }
+      }),
     })
   }
 
