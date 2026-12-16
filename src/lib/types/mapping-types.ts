@@ -156,6 +156,12 @@ interface BaseLayerProps {
     sectionHeading?: string;
     /** Titles this layer had before a rename, so old links and description rows still find it. */
     formerTitles?: string[];
+    /** Optional info popover shown beside compact toggle rows (e.g. companion overlays). */
+    infoPopover?: {
+        title: string;
+        body: string;
+        ariaLabel?: string;
+    };
 }
 
 export interface WMSLayerProps extends BaseLayerProps {
@@ -369,6 +375,11 @@ export interface GroupLayerProps extends BaseLayerProps {
      * without this flag render unchanged.
      */
     variantSelector?: boolean;
+    /**
+     * Non-exclusive overlay layers rendered as compact toggles inside a `variantSelector`
+     * group. Flattened after `layers` so they stack below the active variant on the map.
+     */
+    companionLayers?: LayerProps[];
 }
 
 

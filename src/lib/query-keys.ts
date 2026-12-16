@@ -22,6 +22,8 @@ export const queryKeys = {
       [...queryKeys.layers.detail(layerId), 'legend', url] as const,
     wmsLegend: (layerName: string, wmsUrl: string) =>
       [...queryKeys.layers.all, 'wms-legend', layerName, wmsUrl] as const,
+    wmsRasterColormap: (baseUrl: string, layerName: string, styleName?: string) =>
+      [...queryKeys.layers.all, 'wms-raster-colormap', baseUrl, layerName, styleName ?? ''] as const,
     extent: (url: string, layerName: string) =>
       [...queryKeys.layers.all, 'extent', url, layerName] as const,
     wfsData: (wfsUrl: string, typeName: string) =>

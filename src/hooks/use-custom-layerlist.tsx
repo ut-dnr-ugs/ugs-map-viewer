@@ -1,14 +1,17 @@
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent, AccordionHeader } from '@/components/ui/accordion';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { ChevronRight, SlidersHorizontal } from 'lucide-react';
+import { ChevronRight, Info, SlidersHorizontal } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Switch } from '@/components/ui/switch';
+import { useWmsRasterColormap } from '@/lib/legend/wms-raster-colormap';
 import { useLayerItemState } from '@/hooks/use-layer-item-state';
 import { LayerProps } from '@/lib/types/mapping-types';
 import { useMap } from '@/hooks/use-map';
 import { findLayerByTitle } from '@/lib/map/utils';
-import { isWMSLayer, isWFSLayer, isPMTilesLayer, isArcGISMapServerLayer, isCOGLayer, effectiveZoomRange } from '@/lib/map/layer-utils';
+import { isWMSLayer, isWFSLayer, isPMTilesLayer, isArcGISMapServerLayer, isCOGLayer, effectiveZoomRange, computeVariantGroupState } from '@/lib/map/layer-utils';
 import { CogLegend } from '@/components/maps/cog-legend';
 import { useLayerExtent, UseLayerExtentOptions } from '@/hooks/use-layer-extent';
 import { useMapZoom, useMapLatitude, getZoomHint } from '@/hooks/use-map-zoom';
@@ -40,6 +43,64 @@ interface LayerAccordionItemProps {
     layerLegendRender?: (layer: LayerProps) => React.ReactNode;
     /** Render just this layer's controls, without its own accordion header/switch — used to embed the active child of a `variantSelector` group under the group's shared header. */
     embedded?: boolean;
+}
+
+/**
+ * Compact 1-click toggle row for a non-exclusive companion layer inside a
+ * `variantSelector` group. Displays live opaque raster colormap swatches/labels
+ * from GeoServer GetLegendGraphic when available and an optional `(i)` popover
+ * placed outside `<label>` so tapping info never toggles the checkbox.
+ */
+function CompanionLayerToggleRow({ layer }: { layer: LayerProps & { title: string } }) {
+    const { selectedLayerTitles, updateLayerSelection } = useLayerUrl();
+    const { data: colormapEntries = [] } = useWmsRasterColormap(layer);
+    const isSelected = selectedLayerTitles.has(layer.title);
+
+    return (
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 py-0.5 text-xs">
+            <label className="inline-flex cursor-pointer items-center gap-2">
+                <Checkbox
+                    checked={isSelected}
+                    onCheckedChange={(checked) => {
+                        if (typeof checked === 'boolean') updateLayerSelection(layer.title, checked);
+                    }}
+                    aria-label={`Toggle ${layer.title}`}
+                />
+                <span className="font-medium text-foreground">{layer.title}</span>
+            </label>
+            {layer.infoPopover && (
+                <Popover>
+                    <PopoverTrigger asChild>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6 text-muted-foreground"
+                            aria-label={layer.infoPopover.ariaLabel ?? `About ${layer.title}`}
+                        >
+                            <Info className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                    </PopoverTrigger>
+                    <PopoverContent side="top" align="start" className="w-72 max-w-[calc(100vw-2rem)] p-3 text-xs leading-relaxed">
+                        <p className="mb-1 font-semibold">{layer.infoPopover.title}</p>
+                        <p>{layer.infoPopover.body}</p>
+                    </PopoverContent>
+                </Popover>
+            )}
+            {colormapEntries.map((entry, idx) => (
+                <span
+                    key={`${entry.quantity ?? entry.label}-${idx}`}
+                    className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"
+                >
+                    <span
+                        className="inline-block h-2.5 w-2.5 shrink-0 rounded-[2px] border border-border/60"
+                        style={{ backgroundColor: entry.color }}
+                        aria-hidden="true"
+                    />
+                    {entry.label}
+                </span>
+            ))}
+        </div>
+    );
 }
 
 /**
@@ -326,15 +387,17 @@ const LayerAccordionItem = ({ layerConfig, isTopLevel, disableExport, hasLayerFi
     if (layerConfig.type === 'group' && 'layers' in layerConfig && layerConfig.variantSelector) {
         const variants = (layerConfig.layers ?? []).filter((v): v is LayerProps & { title: string } => Boolean(v.title));
         const variantTitles = variants.map(v => v.title);
+        const companions = (layerConfig.companionLayers ?? []).filter((c): c is LayerProps & { title: string } => Boolean(c.title));
+        const companionTitles = companions.map(c => c.title);
         const selectedVariant = variants.find(v => selectedLayerTitles.has(v.title)) ?? null;
-        const isOn = selectedVariant !== null;
+        const { hasVariantOn, isOn } = computeVariantGroupState(variantTitles, companionTitles, selectedLayerTitles);
         // Active surface: the selected one wins; else the user's last pick; else the first.
         const activeTitle = selectedVariant?.title ?? variantActivePick ?? variantTitles[0];
         const activeChild = variants.find(v => v.title === activeTitle) ?? variants[0];
 
         const toggleOn = (checked: boolean) => {
             if (checked && activeChild) setExclusiveSelection(activeChild.title, variantTitles);
-            else updateLayerSelection(variantTitles, false);
+            else updateLayerSelection([...variantTitles, ...companionTitles], false);
             setIsUserExpanded(checked);
         };
         const pickVariant = (title: string) => {
@@ -408,9 +471,9 @@ const LayerAccordionItem = ({ layerConfig, isTopLevel, disableExport, hasLayerFi
                                     >
                                         {variants.map((v, i) => {
                                             const active = v.title === activeTitle;
-                                            // Only paint the raised "selected" chip while the entry is
-                                            // actually on — a highlight with nothing on the map misleads.
-                                            const highlighted = active && isOn;
+                                            // Only paint the raised "selected" chip while a surface variant
+                                            // is actually on — a companion-only state must not highlight a surface.
+                                            const highlighted = active && hasVariantOn;
                                             return (
                                                 <button
                                                     key={v.title}
@@ -433,6 +496,13 @@ const LayerAccordionItem = ({ layerConfig, isTopLevel, disableExport, hasLayerFi
                                     {activeChild?.variantDescription && (
                                         <p className="mt-1.5 text-xs leading-snug text-muted-foreground">{activeChild.variantDescription}</p>
                                     )}
+                                </div>
+                            )}
+                            {companions.length > 0 && (
+                                <div className="mx-8 mt-1.5 border-t border-border/60 pt-1">
+                                    {companions.map(companion => (
+                                        <CompanionLayerToggleRow key={companion.title} layer={companion} />
+                                    ))}
                                 </div>
                             )}
                             {activeChild && (

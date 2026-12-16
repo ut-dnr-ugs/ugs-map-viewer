@@ -24,6 +24,31 @@ export const isGroupLayer = (layer: LayerProps): layer is GroupLayerProps =>
 export const isArcGISMapServerLayer = (layer: LayerProps): layer is ArcGISMapServerLayerProps =>
   layer.type === 'map-image'
 
+/**
+ * Direct children of a group layer: primary `layers` first, then `companionLayers`.
+ * Preserves sidebar/config z-order so companions stack below primary layers on the map.
+ */
+export const getGroupChildren = (layer: GroupLayerProps): LayerProps[] => [
+  ...(layer.layers ?? []),
+  ...(layer.companionLayers ?? []),
+]
+
+/**
+ * Derive toggle and variant-highlight state for a `variantSelector` group.
+ * `isOn` reflects either a selected surface or a selected companion overlay so
+ * one click on the parent toggle clears everything; `hasVariantOn` gates surface
+ * chip highlights so no surface appears active when only a companion is on.
+ */
+export function computeVariantGroupState(
+  variantTitles: readonly string[],
+  companionTitles: readonly string[],
+  selectedTitles: ReadonlySet<string>,
+): { hasVariantOn: boolean; hasCompanionOn: boolean; isOn: boolean } {
+  const hasVariantOn = variantTitles.some(t => selectedTitles.has(t))
+  const hasCompanionOn = companionTitles.some(t => selectedTitles.has(t))
+  return { hasVariantOn, hasCompanionOn, isOn: hasVariantOn || hasCompanionOn }
+}
+
 // ── Generic layer flattening ─────────────────────────────────────────
 
 /**
@@ -37,8 +62,8 @@ export function flattenLeaves<T extends LayerProps>(
 ): T[] {
   const result: T[] = []
   for (const layer of layers) {
-    if (isGroupLayer(layer) && layer.layers) {
-      result.push(...flattenLeaves(layer.layers, guard))
+    if (isGroupLayer(layer)) {
+      result.push(...flattenLeaves(getGroupChildren(layer), guard))
     } else if (guard(layer)) {
       result.push(layer)
     }
@@ -75,8 +100,8 @@ export function flattenDataLayersWithAncestors(layers: LayerProps[]): DataLeafWi
   const result: DataLeafWithAncestors[] = []
   const walk = (arr: LayerProps[], ancestors: string[]) => {
     for (const layer of arr) {
-      if (isGroupLayer(layer) && layer.layers) {
-        walk(layer.layers, layer.title ? [...ancestors, layer.title] : ancestors)
+      if (isGroupLayer(layer)) {
+        walk(getGroupChildren(layer), layer.title ? [...ancestors, layer.title] : ancestors)
       } else if (isDataLayer(layer)) {
         result.push({ layer, ancestorGroupTitles: ancestors })
       }
@@ -111,8 +136,8 @@ export function resolveLeafVisibility(
  */
 export function findLayerByTitle(layers: LayerProps[], title: string): LayerProps | null {
   for (const layer of layers) {
-    if (isGroupLayer(layer) && layer.layers) {
-      const found = findLayerByTitle(layer.layers, title)
+    if (isGroupLayer(layer)) {
+      const found = findLayerByTitle(getGroupChildren(layer), title)
       if (found) return found
     } else if (layer.title === title) {
       return layer
@@ -131,8 +156,8 @@ export function findAncestorGroupTitles(layers: LayerProps[], title: string): st
   const walk = (arr: LayerProps[], ancestors: string[]): string[] | undefined => {
     for (const layer of arr) {
       if (layer.title === title) return ancestors
-      if (isGroupLayer(layer) && layer.layers) {
-        const found = walk(layer.layers, layer.title ? [...ancestors, layer.title] : ancestors)
+      if (isGroupLayer(layer)) {
+        const found = walk(getGroupChildren(layer), layer.title ? [...ancestors, layer.title] : ancestors)
         if (found !== undefined) return found
       }
     }

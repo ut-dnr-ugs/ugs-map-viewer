@@ -5,6 +5,7 @@ import {
     DISPLACEMENT_LAYERS,
     DISPLACEMENT_TYPE_NAME,
     LAND_SUBSIDENCE_GROUP_TITLE,
+    TEMPORAL_COHERENCE_INFO,
     getUnitsLabelForType,
     formatDisplacementRange,
     type DisplacementLayerTitle,
@@ -1145,6 +1146,23 @@ const displacementCumulativeConfig = makeDisplacementContoursConfig('Displacemen
 const displacementYearlyConfig = makeDisplacementContoursConfig('Displacement Contours - Yearly');
 const displacementVerticalDisplacementRateConfig = makeDisplacementContoursConfig('Displacement Contours - Vertical Displacement Rate');
 
+const insarCoherenceMaskConfig: WMSLayerProps = {
+    type: 'wms',
+    url: `${PROD_GEOSERVER_URL}/wms`,
+    title: 'InSAR Coherence Mask',
+    visible: false,
+    opacity: 0.5,
+    infoPopover: TEMPORAL_COHERENCE_INFO,
+    // Omit styleName so GeoServer serves its default SLD and pixel styling updates stay server-driven.
+    sublayers: [
+        {
+            name: `${HAZARDS_WORKSPACE}:hazards_insar_mask_all`,
+            popupEnabled: false,
+            queryable: false,
+        },
+    ],
+};
+
 const displacementInsarGroup: LayerProps = {
     type: 'group',
     title: 'Displacement (InSAR)',
@@ -1160,6 +1178,7 @@ const displacementInsarGroup: LayerProps = {
         displacementYearlyConfig,
         displacementVerticalDisplacementRateConfig,
     ],
+    companionLayers: [insarCoherenceMaskConfig],
 };
 
 const extraLayersConfig: LayerProps = {

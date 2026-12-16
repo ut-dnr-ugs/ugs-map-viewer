@@ -13,6 +13,7 @@ import {
     DEFAULT_EXCLUDED_DATA_QUALS,
     LOW_DATA_QUALS,
     DISPLACEMENT_LAYER_TYPES,
+    TEMPORAL_COHERENCE_INFO,
     getStyleNameForType,
     isChartedType,
     isDisplacementLayerTitle,
@@ -45,19 +46,14 @@ function TemporalCoherenceInfo() {
                     variant="ghost"
                     size="icon"
                     className="h-6 w-6 text-muted-foreground"
-                    aria-label="What is temporal coherence?"
+                    aria-label={TEMPORAL_COHERENCE_INFO.ariaLabel}
                 >
                     <Info className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
             </PopoverTrigger>
             <PopoverContent side="top" align="start" className="w-72 max-w-[calc(100vw-2rem)] p-3 text-xs leading-relaxed">
-                <p className="mb-1 font-semibold">Temporal coherence</p>
-                <p>
-                    Temporal coherence ranges from 0 to 1 and reflects measurement reliability; values close to 1 are
-                    more reliable. Temporal coherence drops if the ground surface changes between satellite passes due
-                    to seasonal snow, farming, vegetation changes, construction, wildfires, and soil moisture change,
-                    among other processes.
-                </p>
+                <p className="mb-1 font-semibold">{TEMPORAL_COHERENCE_INFO.title}</p>
+                <p>{TEMPORAL_COHERENCE_INFO.body}</p>
             </PopoverContent>
         </Popover>
     )

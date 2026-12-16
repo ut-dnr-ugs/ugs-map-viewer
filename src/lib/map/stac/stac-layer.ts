@@ -24,7 +24,7 @@ import type {
     RelatedTable,
 } from '@/lib/types/mapping-types';
 import { toTitleCase } from '@/lib/utils';
-import { isPMTilesLayer } from '@/lib/map/layer-utils';
+import { getGroupChildren, isGroupLayer, isPMTilesLayer } from '@/lib/map/layer-utils';
 
 const STAC_SERVING_TOPICS_BASE =
     'https://maps-assets.geology.utah.gov/warehouse/stac/ugs-serving-topics';
@@ -319,8 +319,8 @@ function collectStacRefs(layers: LayerProps[], ids: Set<string>, urls: Set<strin
             if (layer.stacItemUrl) urls.add(layer.stacItemUrl);
             else if (layer.stacItemId) ids.add(layer.stacItemId);
         }
-        if ('layers' in layer && Array.isArray(layer.layers)) {
-            collectStacRefs(layer.layers, ids, urls);
+        if (isGroupLayer(layer)) {
+            collectStacRefs(getGroupChildren(layer), ids, urls);
         }
     }
 }
@@ -406,8 +406,12 @@ export async function resolveStacLayerTree(layers: LayerProps[]): Promise<LayerP
     const mapTree = (list: LayerProps[]): LayerProps[] => {
         const out: LayerProps[] = [];
         for (const layer of list) {
-            if ('layers' in layer && Array.isArray(layer.layers)) {
-                out.push({ ...layer, layers: mapTree(layer.layers) } as LayerProps);
+            if (isGroupLayer(layer)) {
+                out.push({
+                    ...layer,
+                    ...(layer.layers ? { layers: mapTree(layer.layers) } : {}),
+                    ...(layer.companionLayers ? { companionLayers: mapTree(layer.companionLayers) } : {}),
+                });
                 continue;
             }
             if (!isPMTilesLayer(layer) || (!layer.stacItemUrl && !layer.stacItemId)) { out.push(layer); continue; }
