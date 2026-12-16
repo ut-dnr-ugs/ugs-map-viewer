@@ -5,6 +5,7 @@ import type { FilterSchema, FilterState } from '../types';
 
 const schema: FilterSchema = {
     recordKey: 'Utah Core Research Center Inventory',
+    layerTitle: 'Utah Core Research Center Inventory',
     fields: [{ kind: 'containsAny', field: 'box_type_codes', label: 'Sample Type' }],
 };
 
