@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { activeRenderOf, styleFragmentQueryOptions } from '@/components/maps/pmtiles-layer-source'
+import { activeRenderOf, spriteIconsQueryOptions, styleFragmentQueryOptions } from '@/components/maps/pmtiles-layer-source'
 import { LegendSwatchGrid } from '@/components/maps/legend-swatch-grid'
-import type { PMTilesLayerProps } from '@/lib/types/mapping-types'
+import type { LegendEntry, PMTilesLayerProps } from '@/lib/types/mapping-types'
+import { entryIcon, legendHasIcons } from '@/lib/legend/legend-lookups'
 import { swatchShapeOf } from '@/lib/legend/swatch-shape'
 import { useVectorSymbology } from '@/components/sidebar/filter/symbology-legend'
 
@@ -14,21 +15,29 @@ export function StacRenderLegend({ layer }: { layer: PMTilesLayerProps }) {
     const render = activeRenderOf(layer, symbology)
     const entries = render?.legend ?? []
     const allShaped = entries.length > 0 && entries.every(e => e.shape != null)
+    const hasIcons = legendHasIcons(entries)
     // Same query the map draws from, so this is normally a cache hit. Skip when there are no
     // entries or every entry already declares its own swatch shape in STAC.
     const { data: fragment, isLoading } = useQuery(
         styleFragmentQueryOptions(entries.length > 0 && !allShaped ? render?.styleUrl : undefined),
     )
+    const { data: spriteIcons, isLoading: spriteLoading } = useQuery(
+        spriteIconsQueryOptions(hasIcons ? render?.sprite : undefined),
+    )
 
     if (entries.length === 0) {
         return <div className="px-1 py-1 text-xs text-muted-foreground italic">No legend available</div>
     }
-    // Swatch shape comes from the fragment when entries don't author one explicitly, so wait
-    // briefly rather than flash dots first; if fragment fetch fails, fall back to safe default.
-    if (!allShaped && isLoading) {
+    // Wait briefly for shape or sprite icons rather than flashing fallback dots first; if a fetch
+    // fails, fall back cleanly to the entry's geometric swatch + color.
+    if ((!allShaped && isLoading) || (hasIcons && !!render?.sprite && spriteLoading)) {
         return <div className="px-1 py-1 text-xs text-muted-foreground">Loading legend...</div>
     }
 
+    const iconUrlOf = (e: LegendEntry) => {
+        const icon = entryIcon(e)
+        return icon ? spriteIcons?.[icon] : undefined
+    }
     const shape = swatchShapeOf(fragment?.layers?.map(l => l.type) ?? [])
 
     return (
@@ -41,6 +50,7 @@ export function StacRenderLegend({ layer }: { layer: PMTilesLayerProps }) {
                 color: e.color,
                 stroke: e.stroke,
                 shape: e.shape,
+                iconUrl: iconUrlOf(e),
                 lineStyle: e.lineStyle,
                 teeth: e.teeth,
             }))}

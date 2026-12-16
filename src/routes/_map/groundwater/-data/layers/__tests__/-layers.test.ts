@@ -49,7 +49,7 @@ describe('groundwater layer configuration', () => {
             expect(sublayer?.name).toBe(monitoringLocationsLayerName);
         });
 
-        it('has popups and link fields configured with detached related tables', () => {
+        it('has popups, link fields, and chart related table configured', () => {
             const sublayer = locationsLayer?.sublayers?.[0];
             expect(sublayer?.popupEnabled).toBe(true);
             expect(sublayer?.queryable).toBe(true);
@@ -65,6 +65,15 @@ describe('groundwater layer configuration', () => {
             expect(geoRes?.[0]?.href).toContain('groundwater/logs/geophysical_logs/PW12-multi.pdf');
             expect(linkFields?.linkgeophysicallog?.transform?.(null, {})).toEqual([]);
             expect(linkFields?.linkgeophysicallog?.transform?.('', {})).toEqual([]);
+
+            const related = sublayer?.relatedTables;
+            expect(related).toBeDefined();
+            expect(related).toHaveLength(1);
+            expect(related?.[0]?.fieldLabel).toBe('Water Level Hydrograph');
+            expect(related?.[0]?.displayAs).toBe('chart');
+            expect(related?.[0]?.icon).toBe('chart');
+            expect(related?.[0]?.collapsible).toBe(true);
+            expect(typeof related?.[0]?.customRender).toBe('function');
         });
     });
 
