@@ -4,12 +4,18 @@ import area from '@turf/area'
 import { Button } from '@/components/ui/button'
 import { useDisplacementFilters, useEffectiveYear } from './displacement-filter-context'
 import {
+    clearsSldDeadband,
+    diagnoseEmptyDisplacement,
+    formatEmptyDisplacementMessage,
     getBucketYear,
+    hasHiddenUnconfirmedLow,
     useDisplacementFeaturesByType,
     useDisplacementSldBins,
     type DisplacementFeature,
+    type DisplacementProps,
 } from './use-displacement-queries'
 import { getShortUnitForType, getStyleNameForType } from './displacement-layers'
+import { getZeroBound } from './displacement-sld-legend'
 import { passesDataQuality } from './displacement-quality'
 import { maxReadingWithBasin } from './displacement-analytics'
 import { BasinList, BasinScopeLabel, KPI, combinedBbox, findBin, useZoomToBboxes } from './displacement-layer-charts'
@@ -39,20 +45,28 @@ export function DisplacementRateStats({ layerTitle, mode = 'panel' }: { layerTit
     const scopeLabelRef = useRef<HTMLDivElement>(null)
 
     const styleName = getStyleNameForType(RATE_TYPE) ?? ''
-    const { data: features = [], isLoading: featuresLoading } = useDisplacementFeaturesByType(RATE_TYPE)
-    const { data: sldBins = [], isLoading: binsLoading } = useDisplacementSldBins(styleName)
+    const { data: features = [], isLoading: featuresLoading, isError: featuresError } = useDisplacementFeaturesByType(RATE_TYPE)
+    const { data: sldBins = [], isLoading: binsLoading, isError: binsError } = useDisplacementSldBins(styleName)
     const isLoading = featuresLoading || binsLoading
+    const isError = featuresError || binsError
     const plotBins = useMemo(() => sldBins.filter(b => !b.isZero), [sldBins])
+    const zeroBound = useMemo(() => getZeroBound(sldBins), [sldBins])
 
-    // Subsidence only, above the SLD deadband (plotBins excludes the "within
-    // uncertainty" band, so a bin match already means the rate clears it) — the
-    // same honesty floor the map paints. No user-tunable threshold for rate.
+    // Subsidence only, outside the SLD deadband — the same honesty floor the map
+    // paints. No user-tunable threshold for rate.
     const isMeasured = useCallback(
-        (v: number) => v < 0 && findBin(plotBins, v) !== undefined,
+        (p: Pick<DisplacementProps, 'value_inches_min' | 'value_inches_max'>) =>
+            p.value_inches_min < 0 && clearsSldDeadband(p, plotBins),
         [plotBins],
     )
 
     const excludedQuals = excludedDataQualsByType[RATE_TYPE]
+    const rawScoped = useMemo(
+        () => selectedBasins.size === 0
+            ? features
+            : features.filter(f => selectedBasins.has(f.properties.location)),
+        [features, selectedBasins],
+    )
     const qualFiltered = useMemo(
         () => excludedQuals.size === 0
             ? features
@@ -75,7 +89,7 @@ export function DisplacementRateStats({ layerTitle, mode = 'panel' }: { layerTit
         [yearFiltered, selectedBasins],
     )
     const measuredScoped = useMemo(
-        () => scoped.filter(f => isMeasured(f.properties.value_inches_min)),
+        () => scoped.filter(f => isMeasured(f.properties)),
         [scoped, isMeasured],
     )
 
@@ -111,8 +125,8 @@ export function DisplacementRateStats({ layerTitle, mode = 'panel' }: { layerTit
     const basinsByRate = useMemo(() => {
         const byLoc = new Map<string, { abs: number; signed: number; features: DisplacementFeature[] }>()
         for (const f of yearFiltered) {
+            if (!isMeasured(f.properties)) continue
             const v = f.properties.value_inches_min
-            if (!isMeasured(v)) continue
             const loc = f.properties.location
             if (!loc) continue
             const a = Math.abs(v)
@@ -146,6 +160,50 @@ export function DisplacementRateStats({ layerTitle, mode = 'panel' }: { layerTit
     }, [qualFiltered])
 
     const unit = getShortUnitForType(RATE_TYPE)
+    const emptyScopeLabel = basinFilterActive
+        ? (selectedBasins.size === 1 ? [...selectedBasins][0] : 'the selected basins')
+        : null
+
+    const summaryEmptyMessage = useMemo(() => {
+        if (isLoading || distinctBasins > 0) return null
+        const reason = diagnoseEmptyDisplacement({
+            rawScoped,
+            plotBins,
+            excludedQuals,
+            year,
+            subsidenceOnly: true,
+        }) ?? 'no-features'
+        return formatEmptyDisplacementMessage({
+            reason,
+            scopeLabel: emptyScopeLabel,
+            year,
+            zeroBound,
+            unit,
+            isRate: true,
+            unconfirmedLowExcluded: hasHiddenUnconfirmedLow(rawScoped, plotBins, excludedQuals, year),
+        })
+    }, [isLoading, distinctBasins, rawScoped, plotBins, excludedQuals, year, emptyScopeLabel, zeroBound, unit])
+
+    const rankingEmptyText = useMemo(() => {
+        if (isLoading || basinsByRate.length > 0) return 'No basins above the rate deadband.'
+        const reason = diagnoseEmptyDisplacement({
+            rawScoped: features,
+            plotBins,
+            excludedQuals,
+            year,
+            subsidenceOnly: true,
+        }) ?? 'no-features'
+        return formatEmptyDisplacementMessage({
+            reason,
+            year,
+            zeroBound,
+            unit,
+            isRate: true,
+            unconfirmedLowExcluded: hasHiddenUnconfirmedLow(features, plotBins, excludedQuals, year),
+        })
+    }, [isLoading, basinsByRate.length, features, plotBins, excludedQuals, year, zeroBound, unit])
+
+    if (isError) return <div className="text-xs text-destructive mb-2">Failed to load stats.</div>
 
     // KPIs + ranking built once, reused in the sidebar column and the "Expand"
     // analysis view (no charts — Rate is a snapshot, not a time series).
@@ -172,7 +230,7 @@ export function DisplacementRateStats({ layerTitle, mode = 'panel' }: { layerTit
             formatValue={fmt2}
             heading="Subsidence rate by basin"
             caption="Basins ranked by their fastest subsidence rate. Click a row to filter + zoom to that basin; unselected rows grey out while one is active."
-            emptyText="No basins above the rate deadband."
+            emptyText={rankingEmptyText}
         />
     )
     const scope = basinFilterActive
@@ -187,7 +245,16 @@ export function DisplacementRateStats({ layerTitle, mode = 'panel' }: { layerTit
             <DisplacementAnalysisLayout
                 scopeSummary={scopeSummary}
                 filtersSlot={renderDisplacementLayerFilters(layerTitle)}
-                kpisSlot={<div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{kpiCards}</div>}
+                kpisSlot={(
+                    <div className="flex flex-col gap-2">
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{kpiCards}</div>
+                        {summaryEmptyMessage && (
+                            <p className="rounded-md border border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                                {summaryEmptyMessage}
+                            </p>
+                        )}
+                    </div>
+                )}
                 rankingSlot={rankingNode}
             />
         )
@@ -200,7 +267,7 @@ export function DisplacementRateStats({ layerTitle, mode = 'panel' }: { layerTit
         : `${distinctBasins} ${distinctBasins === 1 ? 'basin' : 'basins'}`
     let summaryLine: string
     if (isLoading) summaryLine = 'Loading…'
-    else if (distinctBasins === 0) summaryLine = 'No basins above the rate deadband in the current filters.'
+    else if (distinctBasins === 0) summaryLine = summaryEmptyMessage ?? 'No basins above the rate deadband in the current filters.'
     else summaryLine = `Land in ${whereText} is subsiding at up to ${fmt2(maxRate)} in/year, and about ${fmt1(totalAreaSqMi)} mi² is subsiding now.`
 
     return (

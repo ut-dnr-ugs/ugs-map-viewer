@@ -12,10 +12,14 @@ import { useDisplacementFilters, useEffectiveThresholdsIn, useEffectiveYear } fr
 import { useMap } from '@/hooks/use-map'
 import { passesDataQuality } from './displacement-quality'
 import { bandShallowMagnitude } from './displacement-thresholds'
-import { DISPLACEMENT_LAYER_TYPES, getStyleNameForType, getUnitsLabelForType, isChartedType, isDisplacementLayerTitle, type ChartedType, type DisplacementType } from './displacement-layers'
+import { DISPLACEMENT_LAYER_TYPES, getShortUnitForType, getStyleNameForType, getUnitsLabelForType, isChartedType, isDisplacementLayerTitle, type ChartedType, type DisplacementType } from './displacement-layers'
 import { binMatches, getZeroBound, magnitudeLabel, type SldBin } from './displacement-sld-legend'
 import {
+    clearsSldDeadband,
+    diagnoseEmptyDisplacement,
+    formatEmptyDisplacementMessage,
     getBucketYear,
+    hasHiddenUnconfirmedLow,
     useDisplacementFeaturesByType,
     useDisplacementSldBins,
     type DisplacementFeature,
@@ -183,12 +187,13 @@ export function DisplacementLayerCharts({ typeValue, layerTitle, mode = 'panel' 
 
     // Pre-sliced to this type via TanStack `select` so unrelated type updates
     // don't churn this component.
-    const { data: features = [], isLoading: featuresLoading, isError } = useDisplacementFeaturesByType(typeValue)
+    const { data: features = [], isLoading: featuresLoading, isError: featuresError } = useDisplacementFeaturesByType(typeValue)
 
     // Bins come from the SLD's own classification so the chart matches the map.
     // The 'Zero' deadband is excluded from plotBins below since features in it
     // aren't subsiding meaningfully — they're folded into the threshold filter.
-    const { data: sldBins = [], isLoading: binsLoading } = useDisplacementSldBins(styleName)
+    const { data: sldBins = [], isLoading: binsLoading, isError: binsError } = useDisplacementSldBins(styleName)
+    const isError = featuresError || binsError
 
     const plotBins = useMemo(() => sldBins.filter(b => !b.isZero), [sldBins])
     // One effective threshold (reviewer override → SLD "Zero" deadband default).
@@ -201,10 +206,8 @@ export function DisplacementLayerCharts({ typeValue, layerTitle, mode = 'panel' 
     // A band is measured when its shallow edge clears the threshold (so "≥ 3 in"
     // hides the 1-3 in band) and its value_inches_min lands in a class the map paints.
     const isMeasured = useCallback(
-        (p: { value_inches_min: number; value_inches_max: number }) => {
-            const shallow = bandShallowMagnitude(p.value_inches_min, p.value_inches_max)
-            return shallow > 0 && shallow >= threshold && findBin(plotBins, p.value_inches_min) !== undefined
-        },
+        (p: { value_inches_min: number; value_inches_max: number }) =>
+            clearsSldDeadband(p, plotBins) && bandShallowMagnitude(p.value_inches_min, p.value_inches_max) >= threshold,
         [threshold, plotBins]
     )
     const thresholdLabel = `|value| ≥ ${fmt1(Math.max(threshold, zeroBound ?? 0))} in`
@@ -238,6 +241,15 @@ export function DisplacementLayerCharts({ typeValue, layerTitle, mode = 'panel' 
             ? features
             : features.filter(f => passesDataQuality(f.properties, excludedQuals)),
         [features, excludedQuals]
+    )
+
+    // Raw basin-scoped features (before quality/year/threshold filtering), used
+    // to explain why a selection renders empty.
+    const rawScoped = useMemo(
+        () => selectedBasins.size === 0
+            ? features
+            : features.filter(f => selectedBasins.has(f.properties.location)),
+        [features, selectedBasins]
     )
 
     // `qualFiltered` is typeValue-sliced + quality-filtered. Empty basin set = all basins.
@@ -493,6 +505,92 @@ export function DisplacementLayerCharts({ typeValue, layerTitle, mode = 'panel' 
         [setYearOverride, typeValue]
     )
 
+    const emptyScopeLabel = basinFilterActive
+        ? (selectedBasins.size === 1 ? [...selectedBasins][0] : 'the selected basins')
+        : null
+    const shortUnit = getShortUnitForType(typeValue)
+
+    const summaryEmptyMessage = useMemo(() => {
+        if (isLoading || distinctBasins > 0) return null
+        const reason = diagnoseEmptyDisplacement({
+            rawScoped,
+            plotBins,
+            excludedQuals,
+            year,
+            threshold,
+            subsidenceOnly: true,
+        }) ?? 'no-features'
+        return formatEmptyDisplacementMessage({
+            reason,
+            scopeLabel: emptyScopeLabel,
+            year,
+            zeroBound,
+            threshold,
+            unit: shortUnit,
+            unconfirmedLowExcluded: hasHiddenUnconfirmedLow(rawScoped, plotBins, excludedQuals, year),
+        })
+    }, [isLoading, distinctBasins, rawScoped, plotBins, excludedQuals, year, threshold, emptyScopeLabel, zeroBound, shortUnit])
+
+    const depthEmptyMessage = useMemo(() => {
+        if (isLoading || depthByYear.length > 0) return null
+        const reason = diagnoseEmptyDisplacement({
+            rawScoped,
+            plotBins,
+            excludedQuals,
+            year: null,
+            threshold,
+            subsidenceOnly: true,
+        }) ?? 'no-features'
+        return formatEmptyDisplacementMessage({
+            reason,
+            scopeLabel: emptyScopeLabel,
+            zeroBound,
+            threshold,
+            unit: shortUnit,
+            unconfirmedLowExcluded: hasHiddenUnconfirmedLow(rawScoped, plotBins, excludedQuals),
+        })
+    }, [isLoading, depthByYear.length, rawScoped, plotBins, excludedQuals, threshold, emptyScopeLabel, zeroBound, shortUnit])
+
+    const stackedEmptyMessage = useMemo(() => {
+        if (isLoading || stackedAreaByYear.length > 0) return null
+        const reason = diagnoseEmptyDisplacement({
+            rawScoped,
+            plotBins,
+            excludedQuals,
+            year: null,
+            threshold,
+            subsidenceOnly: false,
+        }) ?? 'no-features'
+        return formatEmptyDisplacementMessage({
+            reason,
+            scopeLabel: emptyScopeLabel,
+            zeroBound,
+            threshold,
+            unit: shortUnit,
+            unconfirmedLowExcluded: hasHiddenUnconfirmedLow(rawScoped, plotBins, excludedQuals),
+        })
+    }, [isLoading, stackedAreaByYear.length, rawScoped, plotBins, excludedQuals, threshold, emptyScopeLabel, zeroBound, shortUnit])
+
+    const rankingEmptyText = useMemo(() => {
+        if (isLoading || basinsByDepth.length > 0) return undefined
+        const reason = diagnoseEmptyDisplacement({
+            rawScoped: features,
+            plotBins,
+            excludedQuals,
+            year,
+            threshold,
+            subsidenceOnly: true,
+        }) ?? 'no-features'
+        return formatEmptyDisplacementMessage({
+            reason,
+            year,
+            zeroBound,
+            threshold,
+            unit: shortUnit,
+            unconfirmedLowExcluded: hasHiddenUnconfirmedLow(features, plotBins, excludedQuals, year),
+        })
+    }, [isLoading, basinsByDepth.length, features, plotBins, excludedQuals, year, threshold, zeroBound, shortUnit])
+
     if (isError) return <div className="text-xs text-destructive mb-2">Failed to load stats.</div>
 
     // Brand accent, not the deepest SLD band: that colour is tuned for the map, not the panel.
@@ -518,6 +616,7 @@ export function DisplacementLayerCharts({ typeValue, layerTitle, mode = 'panel' 
             addBasin={addBasin}
             removeBasin={removeBasin}
             zoomToBboxes={zoomToBboxes}
+            emptyText={rankingEmptyText}
         />
     )
     const scope = basinFilterActive
@@ -549,7 +648,11 @@ export function DisplacementLayerCharts({ typeValue, layerTitle, mode = 'panel' 
                 className="w-full [&_.recharts-surface]:outline-none [&_.recharts-surface:focus]:outline-none [&_.recharts-surface:focus-visible]:outline-none"
                 style={{ height: CHART_HEIGHT_PX }}
             >
-                {isLoading ? <Skeleton className="h-full w-full" /> : (
+                {isLoading ? <Skeleton className="h-full w-full" /> : stackedAreaByYear.length === 0 ? (
+                    <div className="flex h-full items-center justify-center rounded border border-dashed border-border/60 px-4 text-center text-xs text-muted-foreground">
+                        {stackedEmptyMessage}
+                    </div>
+                ) : (
                     <StackedYearChart
                         data={stackedAreaByYear}
                         bins={stackedBinOrder}
@@ -608,18 +711,32 @@ export function DisplacementLayerCharts({ typeValue, layerTitle, mode = 'panel' 
             <DisplacementAnalysisLayout
                 scopeSummary={scopeSummary}
                 filtersSlot={renderDisplacementLayerFilters(layerTitle)}
-                kpisSlot={<div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{kpiCards}</div>}
+                kpisSlot={(
+                    <div className="flex flex-col gap-2">
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{kpiCards}</div>
+                        {summaryEmptyMessage && (
+                            <p className="rounded-md border border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                                {summaryEmptyMessage}
+                            </p>
+                        )}
+                    </div>
+                )}
                 rankingSlot={rankingNode}
                 chartsSlot={
                     <>
-                        <DisplacementDetailCharts
-                            typeValue={typeValue}
-                            scoped={scoped}
-                            threshold={threshold}
-                            plotBins={plotBins}
-                            lineColor={lineColor}
-                            yearAxisLabel={yearAxisLabel}
-                        />
+                        {isLoading ? (
+                            <Skeleton className="h-64 w-full" />
+                        ) : (
+                            <DisplacementDetailCharts
+                                typeValue={typeValue}
+                                scoped={scoped}
+                                threshold={threshold}
+                                plotBins={plotBins}
+                                lineColor={lineColor}
+                                yearAxisLabel={yearAxisLabel}
+                                emptyMessage={depthEmptyMessage ?? undefined}
+                            />
+                        )}
                         {stackedChartNode}
                     </>
                 }
@@ -641,7 +758,7 @@ export function DisplacementLayerCharts({ typeValue, layerTitle, mode = 'panel' 
         : `${distinctBasins} ${distinctBasins === 1 ? 'basin' : 'basins'}`
     let summaryLine: string
     if (isLoading) summaryLine = 'Loading…'
-    else if (distinctBasins === 0) summaryLine = 'No measured subsidence in the current filters.'
+    else if (distinctBasins === 0) summaryLine = summaryEmptyMessage ?? 'No measured subsidence in the current filters.'
     else if (typeValue === 'Cumulative')
         summaryLine = `Since ${period?.from ?? '—'}, land in ${whereText} has subsided up to ${fmt1(maxDisplacement)} in, and about ${fmt1(totalAreaSqMi)} mi² is subsiding now.`
     else
@@ -708,11 +825,15 @@ export function DisplacementLayerCharts({ typeValue, layerTitle, mode = 'panel' 
                     className="w-full [&_.recharts-surface]:outline-none [&_.recharts-surface:focus]:outline-none [&_.recharts-surface:focus-visible]:outline-none"
                     style={{ height: CHART_HEIGHT_PX }}
                 >
-                    {isLoading ? <Skeleton className="h-full w-full" /> : (
+                    {isLoading ? <Skeleton className="h-full w-full" /> : depthByYear.length === 0 ? (
+                        <div className="flex h-full items-center justify-center rounded border border-dashed border-border/60 px-4 text-center text-xs text-muted-foreground">
+                            {depthEmptyMessage}
+                        </div>
+                    ) : (
                         <DepthByYearChart data={depthByYear} lineColor={lineColor} selectedYear={year} onSelectYear={selectYear} onHover={setDepthHoverYear} />
                     )}
                 </div>
-                {!isLoading && <ChartHoverReadout activeLabel={depthHoverYear} items={depthReadoutItems} />}
+                {!isLoading && depthByYear.length > 0 && <ChartHoverReadout activeLabel={depthHoverYear} items={depthReadoutItems} />}
             </section>
 
             {/* How much — one number; the map beside the panel shows where. */}

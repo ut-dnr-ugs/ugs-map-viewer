@@ -1,0 +1,384 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { queryKeys } from '@/lib/query-keys'
+import { parseRuleFilter, type SldBin } from '../displacement-sld-legend'
+import { DisplacementFilterProvider } from '../displacement-filter-context'
+import { renderDisplacementLayerFilters } from '../displacement-layer-filters'
+import { DisplacementLayerCharts } from '../displacement-layer-charts'
+import { DisplacementRateStats } from '../displacement-rate-stats'
+import type { DisplacementFeature, DisplacementProps } from '../use-displacement-queries'
+import type { DisplacementType } from '../displacement-layers'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+// Minimal jsdom polyfills for Radix Select and Recharts ResponsiveContainer.
+if (typeof Element !== 'undefined') {
+    if (!Element.prototype.hasPointerCapture) Element.prototype.hasPointerCapture = () => false
+    if (!Element.prototype.setPointerCapture) Element.prototype.setPointerCapture = () => {}
+    if (!Element.prototype.releasePointerCapture) Element.prototype.releasePointerCapture = () => {}
+    if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {}
+}
+if (typeof globalThis.ResizeObserver === 'undefined') {
+    globalThis.ResizeObserver = class ResizeObserver {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    }
+}
+
+let mockSearch: Record<string, unknown> = {}
+const listeners = new Set<() => void>()
+
+vi.mock('@tanstack/react-router', () => ({
+    useSearch: () => mockSearch,
+    useNavigate: () => (opts: { search?: (prev: Record<string, unknown>) => Record<string, unknown> }) => {
+        if (typeof opts.search === 'function') {
+            mockSearch = opts.search(mockSearch)
+            listeners.forEach(fn => fn())
+        }
+    },
+}))
+
+vi.mock('@/hooks/use-map', () => ({
+    useMap: () => ({ map: null }),
+}))
+
+function makeBin(filter: string, isZero = false, name = filter): SldBin {
+    const { include, exclude, min, max } = parseRuleFilter(filter)
+    return { name, title: name, min, max, color: '#4477aa', isZero, include, exclude }
+}
+
+const CUMULATIVE_DEADBAND = "NOT (value_inches_min >= '-1' AND value_inches_min < '1')"
+const CUMULATIVE_BINS: SldBin[] = [
+    makeBin(`[value_inches_min >= '-5' AND value_inches_min < '-3' AND ${CUMULATIVE_DEADBAND}]`, false, 'sub_3_5'),
+    makeBin(`[value_inches_min >= '-3' AND value_inches_min < '-1' AND ${CUMULATIVE_DEADBAND}]`, false, 'sub_1_3'),
+    makeBin("[value_inches_min >= '-1' AND value_inches_min < '1']", true, 'zero'),
+    makeBin(`[value_inches_min >= '1' AND value_inches_min < '3' AND ${CUMULATIVE_DEADBAND}]`, false, 'up_1_3'),
+]
+
+const RATE_DEADBAND = "NOT (value_inches_min >= '-0.3' AND value_inches_min < '0.3')"
+const RATE_BINS: SldBin[] = [
+    makeBin(`[value_inches_min >= '-0.6' AND value_inches_min < '-0.3' AND ${RATE_DEADBAND}]`, false, 'rate_sub'),
+    makeBin("[value_inches_min >= '-0.3' AND value_inches_min < '0.3']", true, 'rate_zero'),
+    makeBin(`[value_inches_min >= '0.3' AND value_inches_min < '0.6' AND ${RATE_DEADBAND}]`, false, 'rate_up'),
+]
+
+function makeFeature(overrides: Partial<DisplacementProps> & { location: string; value_inches_min: number; value_inches_max: number }): DisplacementFeature {
+    return {
+        type: 'Feature',
+        geometry: {
+            type: 'Polygon',
+            coordinates: [[[-112, 40], [-112, 40.01], [-111.99, 40.01], [-111.99, 40], [-112, 40]]],
+        },
+        properties: {
+            type: 'Cumulative' as DisplacementType,
+            year: 2024,
+            start_date: '2017-01-01',
+            end_date: '2024-12-31',
+            data_qual: 'high',
+            independent_confirmation: false,
+            ...overrides,
+        },
+    }
+}
+
+const SAMPLE_FEATURES: DisplacementFeature[] = [
+    // Cumulative
+    makeFeature({ location: 'Antelope Valley', type: 'Cumulative', year: 2024, value_inches_min: -1, value_inches_max: 1 }),
+    makeFeature({ location: 'Cache Valley', type: 'Cumulative', year: 2024, value_inches_min: -3, value_inches_max: -1, data_qual: 'low', independent_confirmation: false }),
+    makeFeature({ location: 'Cedar Valley', type: 'Cumulative', year: 2024, value_inches_min: -3, value_inches_max: -1, data_qual: 'high' }),
+    makeFeature({ location: 'Older Basin', type: 'Cumulative', year: 2021, value_inches_min: -3, value_inches_max: -1, data_qual: 'high' }),
+    makeFeature({ location: 'Uplift Basin', type: 'Cumulative', year: 2024, value_inches_min: 1, value_inches_max: 3, data_qual: 'high' }),
+    // Vertical Displacement Rate
+    makeFeature({ location: 'Antelope Valley', type: 'Vertical Displacement Rate', year: 2024, value_inches_min: -0.3, value_inches_max: 0 }),
+    makeFeature({ location: 'Antelope Valley', type: 'Vertical Displacement Rate', year: 2024, value_inches_min: 0, value_inches_max: 0.3 }),
+    makeFeature({ location: 'Cache Valley', type: 'Vertical Displacement Rate', year: 2024, value_inches_min: -0.6, value_inches_max: -0.3, data_qual: 'low', independent_confirmation: false }),
+    makeFeature({ location: 'Cedar Valley', type: 'Vertical Displacement Rate', year: 2024, value_inches_min: -0.6, value_inches_max: -0.3, data_qual: 'high' }),
+    makeFeature({ location: 'Uplift Basin', type: 'Vertical Displacement Rate', year: 2024, value_inches_min: 0.3, value_inches_max: 0.6, data_qual: 'high' }),
+]
+
+function createSeededClient() {
+    const client = new QueryClient({
+        defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    })
+    client.setQueryData(queryKeys.hazards.displacementFeatures(), SAMPLE_FEATURES)
+    client.setQueryData(queryKeys.hazards.displacementLatestYears(), {
+        'Cumulative': '2024',
+        'Yearly': '2024',
+        'Vertical Displacement Rate': '2024',
+    })
+    client.setQueryData(queryKeys.hazards.displacementSldBins('hazards_displacement_insar_cumulative'), CUMULATIVE_BINS)
+    client.setQueryData(queryKeys.hazards.displacementSldBins('hazards_displacement_insar_velocity'), RATE_BINS)
+    return client
+}
+
+function setBasinFilter(type: DisplacementType, basins: string[], opts?: { excludedQuals?: string[]; threshold?: number }) {
+    const payload: Record<string, unknown> = { basins: { [type]: basins } }
+    if (opts?.excludedQuals) payload.excludedQuals = { [type]: opts.excludedQuals }
+    if (opts?.threshold !== undefined) payload.thresholds = { [type]: opts.threshold }
+    mockSearch = { filters: { 'Displacement Contours': JSON.stringify(payload) } }
+}
+
+describe('DisplacementLayerFilters empty-basin handling', () => {
+    let container: HTMLDivElement
+    let root: Root
+
+    beforeEach(() => {
+        mockSearch = {}
+        listeners.clear()
+        container = document.createElement('div')
+        document.body.appendChild(container)
+        root = createRoot(container)
+    })
+
+    afterEach(() => {
+        act(() => root.unmount())
+        vi.restoreAllMocks()
+        document.body.innerHTML = ''
+    })
+
+    function mountFilters(client: QueryClient) {
+        const render = () => {
+            act(() => {
+                root.render(
+                    <QueryClientProvider client={client}>
+                        <DisplacementFilterProvider>
+                            {renderDisplacementLayerFilters('Displacement Contours - Cumulative')}
+                        </DisplacementFilterProvider>
+                    </QueryClientProvider>,
+                )
+            })
+        }
+        listeners.add(render)
+        render()
+        return render
+    }
+
+    it('omits deadband-only basins from the dropdown, greys out quality/year-filtered basins, and updates dynamically when Low quality is toggled', () => {
+        const client = createSeededClient()
+        mountFilters(client)
+
+        // Note below dropdown reports the deadband-only basin count.
+        expect(container.textContent).toContain('1 basin within ±1 in uncertainty omitted.')
+
+        // Open the basin dropdown to inspect options.
+        const trigger = container.querySelector('button[aria-label="Add a basin to the filter"]') as HTMLButtonElement
+        expect(trigger).not.toBeNull()
+        act(() => {
+            trigger.focus()
+            trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+        })
+
+        const items = Array.from(document.querySelectorAll('[role="option"]'))
+        const labels = items.map(el => el.textContent ?? '')
+        expect(labels.some(t => t.includes('Antelope Valley'))).toBe(false)
+        expect(labels.some(t => t.includes('Cedar Valley'))).toBe(true)
+
+        const cacheItem = items.find(el => (el.textContent ?? '').includes('Cache Valley'))
+        expect(cacheItem).toBeDefined()
+        expect(cacheItem?.getAttribute('data-muted')).toBe('true')
+        expect(cacheItem?.classList.contains('opacity-50')).toBe(false)
+        expect(cacheItem?.textContent).toContain('data quality')
+
+        const olderItem = items.find(el => (el.textContent ?? '').includes('Older Basin'))
+        expect(olderItem).toBeDefined()
+        expect(olderItem?.getAttribute('data-muted')).toBe('true')
+        expect(olderItem?.classList.contains('opacity-50')).toBe(false)
+        expect(olderItem?.textContent).toContain('2024')
+
+        const upliftItem = items.find(el => (el.textContent ?? '').includes('Uplift Basin'))
+        expect(upliftItem).toBeDefined()
+        expect(upliftItem?.getAttribute('data-muted')).toBeNull()
+        expect(upliftItem?.classList.contains('opacity-50')).toBe(false)
+        expect(upliftItem?.textContent).toContain('uplift only')
+
+        // Close dropdown, open Refine, and toggle Low quality ON.
+        act(() => {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+        })
+        const refineBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.includes('Refine'))
+        expect(refineBtn).toBeDefined()
+        act(() => {
+            if (refineBtn) refineBtn.click()
+        })
+
+        const lowQualCheckbox = container.querySelector('button[aria-label="Toggle low-quality contours without independent observations"]') as HTMLButtonElement
+        expect(lowQualCheckbox).not.toBeNull()
+        act(() => lowQualCheckbox.click())
+
+        // Re-open the basin dropdown: Cache Valley is now active (no longer muted).
+        const triggerAfter = container.querySelector('button[aria-label="Add a basin to the filter"]') as HTMLButtonElement | null
+        expect(triggerAfter).not.toBeNull()
+        act(() => {
+            triggerAfter?.focus()
+            triggerAfter?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+        })
+        const itemsAfter = Array.from(document.querySelectorAll('[role="option"]'))
+        const cacheAfter = itemsAfter.find(el => (el.textContent ?? '').includes('Cache Valley'))
+        expect(cacheAfter).toBeDefined()
+        expect(cacheAfter?.getAttribute('data-muted')).toBeNull()
+    })
+
+    it('shows a loading placeholder while WFS features are pending instead of claiming no basins above uncertainty', () => {
+        vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}))
+        const pendingClient = new QueryClient({
+            defaultOptions: { queries: { retry: false } },
+        })
+        mountFilters(pendingClient)
+        expect(container.textContent).toContain('Loading basins…')
+        expect(container.textContent).not.toContain('No basins above uncertainty')
+    })
+
+    it('surfaces an error message when the displacement query fails', async () => {
+        vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('WFS 500'))
+        const errorClient = new QueryClient({
+            defaultOptions: { queries: { retry: false } },
+        })
+        mountFilters(errorClient)
+        await act(async () => {
+            await new Promise(resolve => setTimeout(resolve, 0))
+        })
+        expect(container.textContent).toContain('Failed to load basins.')
+        expect(container.textContent).not.toContain('No basins above uncertainty')
+    })
+})
+
+describe('DisplacementLayerCharts empty-state explanations', () => {
+    let container: HTMLDivElement
+    let root: Root
+
+    beforeEach(() => {
+        mockSearch = {}
+        listeners.clear()
+        container = document.createElement('div')
+        document.body.appendChild(container)
+        root = createRoot(container)
+    })
+
+    afterEach(() => {
+        act(() => root.unmount())
+        vi.restoreAllMocks()
+        document.body.innerHTML = ''
+    })
+
+    function mountCharts(client: QueryClient, mode: 'panel' | 'analysis' = 'panel') {
+        act(() => {
+            root.render(
+                <QueryClientProvider client={client}>
+                    <DisplacementFilterProvider>
+                        <DisplacementLayerCharts typeValue="Cumulative" layerTitle="Displacement Contours - Cumulative" mode={mode} />
+                    </DisplacementFilterProvider>
+                </QueryClientProvider>,
+            )
+        })
+    }
+
+    it('explains uncertainty deadband when a deadband-only basin is selected', () => {
+        setBasinFilter('Cumulative', ['Antelope Valley'])
+        mountCharts(createSeededClient())
+        expect(container.textContent).toContain('All measurements in Antelope Valley fall within the ±1 in uncertainty deadband.')
+    })
+
+    it('explains Data quality filtering when an unconfirmed low-quality basin is selected', () => {
+        setBasinFilter('Cumulative', ['Cache Valley'])
+        mountCharts(createSeededClient())
+        expect(container.textContent).toContain('Measured displacement in Cache Valley is hidden by Data quality under Refine (enable Low quality to show unconfirmed contours).')
+    })
+
+    it('does not advise enabling Low quality when High quality was unchecked on a high-quality-only basin', () => {
+        setBasinFilter('Cumulative', ['Cedar Valley'], { excludedQuals: ['high', 'low', 'very low', 'unknown'] })
+        mountCharts(createSeededClient())
+        const summary = container.querySelector('p')?.textContent ?? ''
+        const depthFigure = container.querySelector('[role="figure"]')?.textContent ?? ''
+        expect(summary).toBe('Measured displacement in Cedar Valley is hidden by the current Data quality filter under Refine.')
+        expect(depthFigure).toBe('Measured displacement in Cedar Valley is hidden by the current Data quality filter under Refine.')
+    })
+
+    it('explains below-threshold when a raised Refine threshold hides a basin', () => {
+        setBasinFilter('Cumulative', ['Cedar Valley'], { threshold: 3 })
+        mountCharts(createSeededClient())
+        expect(container.textContent).toContain('Measured displacement in Cedar Valley is below the ≥ 3.0 in threshold under Refine.')
+    })
+
+    it('explains uplift-only when an uplift-only basin is selected', () => {
+        setBasinFilter('Cumulative', ['Uplift Basin'])
+        mountCharts(createSeededClient())
+        expect(container.textContent).toContain('Measured uplift only in Uplift Basin in 2024 — no subsidence to plot.')
+    })
+
+    it('explains empty state in analysis pop-out mode', () => {
+        setBasinFilter('Cumulative', ['Cache Valley'])
+        mountCharts(createSeededClient(), 'analysis')
+        expect(container.textContent).toContain('Measured displacement in Cache Valley is hidden by Data quality under Refine')
+    })
+})
+
+describe('DisplacementRateStats empty-state explanations', () => {
+    let container: HTMLDivElement
+    let root: Root
+
+    beforeEach(() => {
+        mockSearch = {}
+        listeners.clear()
+        container = document.createElement('div')
+        document.body.appendChild(container)
+        root = createRoot(container)
+    })
+
+    afterEach(() => {
+        act(() => root.unmount())
+        vi.restoreAllMocks()
+        document.body.innerHTML = ''
+    })
+
+    function mountRate(client: QueryClient, mode: 'panel' | 'analysis' = 'panel') {
+        act(() => {
+            root.render(
+                <QueryClientProvider client={client}>
+                    <DisplacementFilterProvider>
+                        <DisplacementRateStats layerTitle="Displacement Contours - Vertical Displacement Rate" mode={mode} />
+                    </DisplacementFilterProvider>
+                </QueryClientProvider>,
+            )
+        })
+    }
+
+    it('explains ±0.3 in/year uncertainty deadband for Antelope Valley on Rate', () => {
+        setBasinFilter('Vertical Displacement Rate', ['Antelope Valley'])
+        mountRate(createSeededClient())
+        expect(container.textContent).toContain('All measurements in Antelope Valley fall within the ±0.3 in/year uncertainty deadband.')
+    })
+
+    it('explains Data quality filtering for Cache Valley on Rate', () => {
+        setBasinFilter('Vertical Displacement Rate', ['Cache Valley'])
+        mountRate(createSeededClient())
+        expect(container.textContent).toContain('Measured displacement in Cache Valley is hidden by Data quality under Refine')
+    })
+
+    it('explains uplift-only for Uplift Basin on Rate', () => {
+        setBasinFilter('Vertical Displacement Rate', ['Uplift Basin'])
+        mountRate(createSeededClient())
+        expect(container.textContent).toContain('Measured uplift only in Uplift Basin in 2024 — no subsidence above the rate deadband.')
+    })
+
+    it('explains empty state in Rate analysis pop-out mode', () => {
+        setBasinFilter('Vertical Displacement Rate', ['Antelope Valley'])
+        mountRate(createSeededClient(), 'analysis')
+        expect(container.textContent).toContain('All measurements in Antelope Valley fall within the ±0.3 in/year uncertainty deadband.')
+    })
+
+    it('surfaces an error banner on Rate when queries fail', async () => {
+        vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('WFS 500'))
+        const errorClient = new QueryClient({
+            defaultOptions: { queries: { retry: false } },
+        })
+        mountRate(errorClient)
+        await act(async () => {
+            await new Promise(resolve => setTimeout(resolve, 0))
+        })
+        expect(container.textContent).toContain('Failed to load stats.')
+    })
+})
