@@ -26,4 +26,23 @@ describe('legendLookups', () => {
     it('greys out values the legend does not list', () => {
         expect(legendLookups([]).colorFor('unknown')).toBe('#bdbdbd')
     })
+
+    it('resolves sprite icons for flat and grouped entries', () => {
+        const { iconFor } = legendLookups([
+            { label: 'Gas', color: '#E31A1C', icon: 'ogm-gas-v' },
+            {
+                label: 'Wells',
+                color: '#111111',
+                icon: 'well-default',
+                values: [
+                    { value: 'A', color: '#222222' },
+                    { value: 'B', color: '#333333', icon: 'well-b' },
+                ],
+            },
+        ])
+        expect(iconFor('Gas')).toBe('ogm-gas-v')
+        expect(iconFor('A')).toBe('well-default')
+        expect(iconFor('B')).toBe('well-b')
+        expect(iconFor('missing')).toBeUndefined()
+    })
 })

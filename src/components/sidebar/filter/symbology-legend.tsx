@@ -6,7 +6,7 @@ import { LegendSwatch, LegendSwatchGrid } from '@/components/maps/legend-swatch-
 import { LEGEND_ROW_CLASS } from '@/lib/legend/legend-layout'
 import { swatchShapeOf, type SwatchShape } from '@/lib/legend/swatch-shape'
 import { legendLookups } from '@/lib/legend/legend-lookups'
-import { styleFragmentQueryOptions } from '@/components/maps/pmtiles-layer-source'
+import { spriteIconsQueryOptions, styleFragmentQueryOptions } from '@/components/maps/pmtiles-layer-source'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -44,15 +44,15 @@ const countLabel = (shown: number, total: number) =>
 // A colour group derived from a legend entry that carries `values` (grouped renders,
 // e.g. box types → Core/Cuttings/Other). `color` is the group's base hue (header); each
 // value carries its own shade of it.
-interface LegendGroup { key: string; label: string; color: string; stroke?: string; shape?: SwatchShape; values: readonly { value: string; color: string }[] }
+interface LegendGroup { key: string; label: string; color: string; stroke?: string; shape?: SwatchShape; icon?: string; values: readonly { value: string; color: string }[] }
 
 // One symbology option, derived from a STAC render.
-interface Mode { id: string; label: string; field: string; entries: readonly LegendEntry[]; styleUrl?: string }
+interface Mode { id: string; label: string; field: string; entries: readonly LegendEntry[]; styleUrl?: string; sprite?: string }
 
 const modesFromRenders = (renders: readonly PMTilesRender[]): Mode[] =>
     renders
         .filter(r => r.field)
-        .map(r => ({ id: r.id, label: r.title ?? r.id, field: r.field ?? '', entries: r.legend ?? [], styleUrl: r.styleUrl }))
+        .map(r => ({ id: r.id, label: r.title ?? r.id, field: r.field ?? '', entries: r.legend ?? [], styleUrl: r.styleUrl, sprite: r.sprite }))
 
 /** Generic symbology read/write on the route's `vector_symbology` search param. */
 export function useVectorSymbology(layerTitle: string) {
@@ -111,8 +111,12 @@ export function SymbologyLegend({ layer, schema }: SymbologyLegendProps) {
     const field = mode ? schema.fields.find(f => f.field === mode.field) : undefined
     const modeEntries = mode?.entries ?? []
     const allShaped = modeEntries.length > 0 && modeEntries.every(e => e.shape != null)
+    const hasIcons = modeEntries.some(e => !!e.icon || !!e.values?.some(v => !!v.icon))
     const { data: fragment, isLoading: fragmentLoading } = useQuery(
         styleFragmentQueryOptions(!allShaped ? mode?.styleUrl : undefined),
+    )
+    const { data: spriteIcons, isLoading: spriteLoading } = useQuery(
+        spriteIconsQueryOptions(hasIcons ? mode?.sprite : undefined),
     )
     const layerTitle = layer.title ?? ''
 
@@ -164,15 +168,16 @@ export function SymbologyLegend({ layer, schema }: SymbologyLegendProps) {
                 field={field}
                 entries={mode.entries}
                 shape={swatchShapeOf(fragment?.layers?.map(l => l.type) ?? [])}
-                shapeLoading={!allShaped && fragmentLoading}
+                shapeLoading={(!allShaped && fragmentLoading) || (hasIcons && !!mode.sprite && spriteLoading)}
+                spriteIcons={spriteIcons}
             />
         </div>
     )
 }
 
 function CategoryLegendGrid(
-    { schema, field, entries, shape, shapeLoading }:
-        { schema: FilterSchema; field: FilterFieldKind; entries: readonly LegendEntry[]; shape: SwatchShape; shapeLoading?: boolean },
+    { schema, field, entries, shape, shapeLoading, spriteIcons }:
+        { schema: FilterSchema; field: FilterFieldKind; entries: readonly LegendEntry[]; shape: SwatchShape; shapeLoading?: boolean; spriteIcons?: Record<string, string> },
 ) {
     const mgr = useLayerFilter(schema)
     const isContains = field.kind === 'containsAny'
@@ -182,11 +187,11 @@ function CategoryLegendGrid(
     const totals = data?.totals ?? {}
     const options = useMemo(() => orderedCategories(data?.totals, data?.counts), [data])
 
-    const { colorFor, strokeFor, shapeFor, labelFor } = useMemo(() => legendLookups(entries), [entries])
+    const { colorFor, strokeFor, shapeFor, iconFor, labelFor } = useMemo(() => legendLookups(entries), [entries])
     // Grouped render when any legend entry carries `values`; each entry becomes a colour group.
     const groups = useMemo<LegendGroup[] | null>(() =>
         entries.some(e => e.values && e.values.length)
-            ? entries.map(e => ({ key: e.label, label: e.label, color: e.color, stroke: e.stroke, shape: e.shape, values: e.values ?? [] }))
+            ? entries.map(e => ({ key: e.label, label: e.label, color: e.color, stroke: e.stroke, shape: e.shape, icon: e.icon, values: e.values ?? [] }))
             : null
     , [entries])
 
@@ -228,15 +233,19 @@ function CategoryLegendGrid(
             shape={shape}
             isChecked={value => onSet.has(value) && (counts[value] ?? 0) > 0}
             onToggle={toggle}
-            items={items.map(value => ({
-                key: value,
-                label: labelFor(value),
-                color: colorFor(value),
-                stroke: strokeFor(value),
-                shape: shapeFor(value),
-                count: countLabel(counts[value] ?? 0, totals[value] ?? 0),
-                disabled: (counts[value] ?? 0) === 0,
-            }))}
+            items={items.map(value => {
+                const icon = iconFor(value)
+                return {
+                    key: value,
+                    label: labelFor(value),
+                    color: colorFor(value),
+                    stroke: strokeFor(value),
+                    shape: shapeFor(value),
+                    iconUrl: icon ? spriteIcons?.[icon] : undefined,
+                    count: countLabel(counts[value] ?? 0, totals[value] ?? 0),
+                    disabled: (counts[value] ?? 0) === 0,
+                }
+            })}
         />
     )
 
@@ -287,7 +296,7 @@ function CategoryLegendGrid(
                                 ? true
                                 : 'indeterminate'
                     const groupDisabled = activeItems.length === 0
-                    const shadesMatchGroup = items.every(v => colorFor(v) === g.color)
+                    const shadesMatchGroup = items.every(v => colorFor(v) === g.color && iconFor(v) === g.icon)
                     const toggleGroup = () => {
                         const next = new Set(onSet)
                         if (onCount === activeItems.length) activeItems.forEach(i => next.delete(i))
@@ -304,7 +313,12 @@ function CategoryLegendGrid(
                                     onCheckedChange={() => !groupDisabled && toggleGroup()}
                                     aria-label={`Toggle ${g.label} group`}
                                 />
-                                <LegendSwatch shape={g.shape ?? shape} color={g.color} stroke={g.stroke} />
+                                <LegendSwatch
+                                    shape={g.shape ?? shape}
+                                    color={g.color}
+                                    stroke={g.stroke}
+                                    iconUrl={g.icon ? spriteIcons?.[g.icon] : undefined}
+                                />
                                 <Label className={cn("text-sm font-semibold cursor-pointer", groupDisabled && "cursor-not-allowed")}>
                                     {g.label}
                                     <span className="ml-1 font-normal text-muted-foreground">

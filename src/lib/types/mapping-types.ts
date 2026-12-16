@@ -214,10 +214,12 @@ export interface LegendEntry {
     color: string;
     /** Raw data/filter token when it differs from human `label`. Falls back to `label`. */
     value?: string;
-    values?: readonly { value: string; color: string; label?: string }[];
+    values?: readonly { value: string; color: string; label?: string; icon?: string }[];
     stroke?: string;
     /** Explicit swatch geometry authored on the STAC legend entry (e.g. 'triangle', 'hatch'). */
     shape?: SwatchShape;
+    /** Sprite icon key (from the render's `sprite` sheet) drawn instead of a geometric swatch. */
+    icon?: string;
     /** Dash pattern for `shape: 'line'` swatches (defaults to 'solid'). */
     lineStyle?: 'solid' | 'dashed' | 'dotted';
     /** Draw thrust-fault triangle teeth along a `shape: 'line'` swatch. */

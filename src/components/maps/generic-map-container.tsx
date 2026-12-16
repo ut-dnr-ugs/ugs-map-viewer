@@ -36,7 +36,7 @@ import { rasterQueries, usePopupData } from '@/hooks/use-popup-data'
 import { getBboxCenter } from '@/lib/map/conversion-utils'
 import type { LayerProps, WMSLayerProps, COGLayerProps, PMTilesLayerProps } from '@/lib/types/mapping-types'
 import { parseStacBivariateLegend } from '@/components/maps/bivariate-legend'
-import { activeRenderOf, fetchStyleFragment } from '@/components/maps/pmtiles-layer-source'
+import { activeRenderOf, fetchSpriteIconUrls, fetchStyleFragment } from '@/components/maps/pmtiles-layer-source'
 import { swatchShapeOf, swatchSvgHtml, type SwatchShape } from '@/lib/legend/swatch-shape'
 import { createSVGSymbol } from '@/lib/legend/symbol-generator'
 import { createRasterSymbol } from '@/lib/legend/symbolizers/raster'
@@ -158,6 +158,15 @@ async function fetchLegendDataForVisibleLayers(
         console.warn(`Failed to fetch style fragment for ${layerTitle}:`, e)
       }
     }
+    const hasIcons = render.legend.some(entry => !!entry.icon)
+    let spriteIcons: Record<string, string> | undefined
+    if (hasIcons && render.sprite) {
+      try {
+        spriteIcons = await fetchSpriteIconUrls(render.sprite)
+      } catch (e) {
+        console.warn(`Failed to fetch sprite icons for ${layerTitle}:`, e)
+      }
+    }
     results.push({
       layerTitle,
       symbols: render.legend.map(entry => ({
@@ -165,6 +174,7 @@ async function fetchLegendDataForVisibleLayers(
         svgHtml: swatchSvgHtml(entry.shape ?? fallbackShape, entry.color, entry.stroke, {
           lineStyle: entry.lineStyle,
           teeth: entry.teeth,
+          iconUrl: entry.icon ? spriteIcons?.[entry.icon] : undefined,
         }),
       })),
     })

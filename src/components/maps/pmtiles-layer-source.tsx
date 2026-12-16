@@ -134,6 +134,7 @@ interface SpriteEntry { x: number; y: number; width: number; height: number; pix
 interface DecodedSpriteSlice { name: string; imageData: ImageData; pixelRatio: number }
 
 const spriteSheetCache = new Map<string, Promise<DecodedSpriteSlice[]>>()
+const spriteIconUrlsCache = new Map<string, Promise<Record<string, string>>>()
 
 function fetchDecodedSpriteSheet(url: string): Promise<DecodedSpriteSlice[]> {
     let pending = spriteSheetCache.get(url)
@@ -172,6 +173,49 @@ function fetchDecodedSpriteSheet(url: string): Promise<DecodedSpriteSlice[]> {
     }
     return pending
 }
+
+/**
+ * Slice a render's baked sprite sheet into PNG data URLs keyed by icon name so
+ * legends draw the exact same symbols the map does. Shares `spriteSheetCache`
+ * with `loadSpriteSheet`, so visible map layers make no extra network fetches.
+ */
+export function fetchSpriteIconUrls(sprite: string): Promise<Record<string, string>> {
+    const url = spriteUrl(sprite)
+    let pending = spriteIconUrlsCache.get(url)
+    if (!pending) {
+        pending = fetchDecodedSpriteSheet(url)
+            .then(slices => {
+                const canvas = document.createElement('canvas')
+                const ctx = canvas.getContext('2d')
+                if (!ctx) return {}
+                const urls: Record<string, string> = {}
+                for (const s of slices) {
+                    canvas.width = s.imageData.width
+                    canvas.height = s.imageData.height
+                    ctx.putImageData(s.imageData, 0, 0)
+                    urls[s.name] = canvas.toDataURL('image/png')
+                }
+                return urls
+            })
+            .catch(err => {
+                spriteIconUrlsCache.delete(url)
+                throw err
+            })
+        spriteIconUrlsCache.set(url, pending)
+    }
+    return pending
+}
+
+/** A render's decoded sprite icons as PNG data URLs. Shared across legends for the same sprite sheet. */
+export const spriteIconsQueryOptions = (sprite: string | undefined) => queryOptions({
+    queryKey: ['pmtiles-sprite-icons', sprite ?? ''],
+    queryFn: async (): Promise<Record<string, string>> => {
+        if (!sprite) throw new Error('PMTiles render has no sprite')
+        return fetchSpriteIconUrls(sprite)
+    },
+    enabled: !!sprite,
+    staleTime: Infinity,
+})
 
 /**
  * Load a baked sprite sheet (`<base>.json` + `<base>.png`) and register each
