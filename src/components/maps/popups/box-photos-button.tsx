@@ -36,10 +36,9 @@ function toGalleryImage(row: PhotoRow): GalleryImage {
 const fetchBoxPhotosBulk = async (boxIds: string[], parquetUrl: string): Promise<Map<string, GalleryImage[]>> => {
     const map = new Map<string, GalleryImage[]>()
     if (boxIds.length === 0 || !parquetUrl) return map
-    // Read the STAC photos geoparquet, filtered by box_pk, via duckdb-wasm (lazy import
-    // keeps duckdb off the initial bundle). Same asset the Core Photos gallery uses.
-    const { queryParquetByValues } = await import('@/lib/duckdb/client')
-    const rows = await queryParquetByValues({
+    // The STAC photos geoparquet, filtered by box_pk. Same asset the Core Photos gallery uses.
+    const { parquetRowsByValues } = await import('@/lib/parquet-rows')
+    const rows = await parquetRowsByValues({
         url: parquetUrl,
         matchingField: 'box_pk',
         values: boxIds,

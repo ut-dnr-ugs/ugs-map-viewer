@@ -11,18 +11,22 @@ import { GroundwaterChartPreview } from "../../-components/groundwater-chart-pre
 // 1. `gw_monitoring_locations` (Well & Spring Locations)
 // 2. `gw_sites` (Groundwater Project Study Areas / Site Areas)
 //
-// NOTE: Related tables are detached until all related tables are ingested into
-// the UGS data warehouse lakehouse.
+// Related tables are STAC assets on those items. Continuous transducer and spring
+// flow readings use the warehouse's daily-mean summaries (`*_daily`); the full
+// readings stay downloadable from the item.
 // ============================================================================
 
+// One formatter for every cell: building one per call cost seconds on a long table.
+const utcDate = new Intl.DateTimeFormat(undefined, { timeZone: 'UTC' });
+
 /**
- * Format a date string in UTC so date-only strings don't roll back to the
- * previous day in timezones west of UTC.
+ * Format a date in UTC so date-only values don't roll back to the previous day
+ * in timezones west of UTC.
  */
 export const formatDate = (v: unknown): string => {
-    if (!v) return '—';
-    const d = new Date(String(v));
-    return isNaN(d.getTime()) ? String(v) : d.toLocaleDateString(undefined, { timeZone: 'UTC' });
+    if (v == null || v === '') return '—';
+    const d = v instanceof Date ? v : new Date(typeof v === 'number' ? v : String(v));
+    return isNaN(d.getTime()) ? String(v) : utcDate.format(d);
 };
 
 const createLogLinkTransform = (label: string) => (value: unknown) => {
@@ -98,6 +102,72 @@ export const monitoringLocationsConfig: PMTilesLayerProps = {
                         <GroundwaterChartPreview feature={feature} />
                     ),
                 },
+                {
+                    fieldLabel: 'Transducer Readings (daily mean)',
+                    stacAsset: 'gw_reading_daily',
+                    displayAs: 'table',
+                    displayFields: [
+                        { field: 'readingdate', label: 'Date', transform: formatDate },
+                        { field: 'waterelevation', label: 'Water Elev (ft)', format: 'number' },
+                        { field: 'measureddtw', label: 'Depth to Water (ft)', format: 'number' },
+                        { field: 'conductivity', label: 'Conductivity (µS/cm)', format: 'number' },
+                        { field: 'temperature', label: 'Temperature (°C)', format: 'number' },
+                        { field: 'n_records', label: 'Readings' },
+                    ],
+                    sortBy: 'readingdate',
+                    sortDirection: 'desc',
+                },
+                {
+                    fieldLabel: 'Water Level Measurements',
+                    stacAsset: 'gw_manualdata',
+                    displayAs: 'table',
+                    displayFields: [
+                        { field: 'readingdate', label: 'Date', transform: formatDate },
+                        { field: 'waterelevation', label: 'Water Elev (ft)', format: 'number' },
+                        { field: 'dtwbelowcasing', label: 'Depth to Water (ft)', format: 'number' },
+                        { field: 'conductivity', label: 'Conductivity (µS/cm)', format: 'number' },
+                        { field: 'datastatus', label: 'Status' },
+                        { field: 'measureby', label: 'Measured By' },
+                    ],
+                    sortBy: 'readingdate',
+                    sortDirection: 'desc',
+                },
+                {
+                    fieldLabel: 'Spring Discharge (daily mean)',
+                    stacAsset: 'gw_flow_daily',
+                    displayAs: 'table',
+                    displayFields: [
+                        { field: 'flowdate', label: 'Date', transform: formatDate },
+                        { field: 'discharge', label: 'Discharge', format: 'number' },
+                        { field: 'n_records', label: 'Readings' },
+                    ],
+                    sortBy: 'flowdate',
+                    sortDirection: 'desc',
+                },
+                {
+                    fieldLabel: 'Lithology',
+                    stacAsset: 'gw_lithology',
+                    displayAs: 'table',
+                    displayFields: [
+                        { field: 'lithologydepthfrom', label: 'From (ft)', format: 'number' },
+                        { field: 'lithologydepthto', label: 'To (ft)', format: 'number' },
+                        { field: 'lithologydescription', label: 'Description' },
+                        { field: 'observationmethod', label: 'Observation Method' },
+                    ],
+                    sortBy: 'lithologydepthfrom',
+                    sortDirection: 'asc',
+                },
+                {
+                    fieldLabel: 'Field Notes',
+                    stacAsset: 'gw_notes',
+                    displayAs: 'outline',
+                    displayFields: [
+                        { field: 'datetime', label: 'Date', transform: formatDate },
+                        { field: 'note', label: 'Note' },
+                    ],
+                    sortBy: 'datetime',
+                    sortDirection: 'desc',
+                },
             ],
         },
     ],
@@ -145,6 +215,19 @@ export const siteAreasConfig: PMTilesLayerProps = {
                     },
                 },
             },
+            relatedTables: [
+                {
+                    fieldLabel: 'Site Notes',
+                    stacAsset: 'gw_notes',
+                    displayAs: 'outline',
+                    displayFields: [
+                        { field: 'datetime', label: 'Date', transform: formatDate },
+                        { field: 'note', label: 'Note' },
+                    ],
+                    sortBy: 'datetime',
+                    sortDirection: 'desc',
+                },
+            ],
         },
     ],
 };
