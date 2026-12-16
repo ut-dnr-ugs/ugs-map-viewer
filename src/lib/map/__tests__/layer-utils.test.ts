@@ -399,21 +399,21 @@ describe('companionLayers traversal', () => {
     layers: [variantWithCompanion],
   }
 
-  it('getGroupChildren returns layers followed by companionLayers and handles omitted arrays', () => {
-    expect(getGroupChildren(variantWithCompanion)).toEqual([surfaceA, surfaceB, mask])
+  it('getGroupChildren returns companionLayers before layers and handles omitted arrays', () => {
+    expect(getGroupChildren(variantWithCompanion)).toEqual([mask, surfaceA, surfaceB])
     expect(getGroupChildren({ type: 'group', title: 'OnlyCompanions', companionLayers: [mask] })).toEqual([mask])
     expect(getGroupChildren({ type: 'group', title: 'Empty' })).toEqual([])
   })
 
-  it('flattenLeaves appends companionLayers after variant layers', () => {
-    expect(flattenLeaves([variantWithCompanion], isWMSLayer)).toEqual([surfaceA, surfaceB, mask])
+  it('flattenLeaves places companionLayers before variant layers so overlays draw on top', () => {
+    expect(flattenLeaves([variantWithCompanion], isWMSLayer)).toEqual([mask, surfaceA, surfaceB])
   })
 
-  it('flattenDataLayersWithAncestors places companionLayers after variants with full ancestor chain', () => {
+  it('flattenDataLayersWithAncestors places companionLayers before variants with full ancestor chain', () => {
     expect(flattenDataLayersWithAncestors([outerGroup])).toEqual([
+      { layer: mask, ancestorGroupTitles: ['Land Subsidence', 'Displacement (InSAR)'] },
       { layer: surfaceA, ancestorGroupTitles: ['Land Subsidence', 'Displacement (InSAR)'] },
       { layer: surfaceB, ancestorGroupTitles: ['Land Subsidence', 'Displacement (InSAR)'] },
-      { layer: mask, ancestorGroupTitles: ['Land Subsidence', 'Displacement (InSAR)'] },
     ])
   })
 

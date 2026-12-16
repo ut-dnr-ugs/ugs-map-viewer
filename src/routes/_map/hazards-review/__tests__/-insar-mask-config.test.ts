@@ -36,7 +36,7 @@ describe('hazards-review InSAR Coherence Mask config', () => {
     ])
   })
 
-  it('flattens InSAR Coherence Mask after all displacement contours so it stacks below them on the map', () => {
+  it('flattens InSAR Coherence Mask before all displacement contours so it stacks above them on the map', () => {
     const titles = flattenDataLayersWithAncestors(layersConfig).map(e => e.layer.title)
     const maskIdx = titles.indexOf('InSAR Coherence Mask')
     const contourTitles = [
@@ -49,7 +49,7 @@ describe('hazards-review InSAR Coherence Mask config', () => {
     for (const contourTitle of contourTitles) {
       const contourIdx = titles.indexOf(contourTitle)
       expect(contourIdx).toBeGreaterThan(-1)
-      expect(maskIdx).toBeGreaterThan(contourIdx)
+      expect(maskIdx).toBeLessThan(contourIdx)
     }
   })
 })

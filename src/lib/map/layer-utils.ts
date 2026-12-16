@@ -25,12 +25,12 @@ export const isArcGISMapServerLayer = (layer: LayerProps): layer is ArcGISMapSer
   layer.type === 'map-image'
 
 /**
- * Direct children of a group layer: primary `layers` first, then `companionLayers`.
- * Preserves sidebar/config z-order so companions stack below primary layers on the map.
+ * Direct children of a group layer: `companionLayers` first, then primary `layers`.
+ * Preserves sidebar/config z-order so companion overlays stack above primary layers on the map.
  */
 export const getGroupChildren = (layer: GroupLayerProps): LayerProps[] => [
-  ...(layer.layers ?? []),
   ...(layer.companionLayers ?? []),
+  ...(layer.layers ?? []),
 ]
 
 /**

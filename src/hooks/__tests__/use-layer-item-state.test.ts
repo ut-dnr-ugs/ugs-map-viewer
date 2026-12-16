@@ -42,7 +42,7 @@ describe('computeGroupSelectionState', () => {
     )
     expect(state.groupCheckboxState).toBe('all')
     expect(state.nextToggleAction).toEqual({
-      titles: ['Earth Fissures', 'Cumulative', 'Yearly', 'InSAR Coherence Mask'],
+      titles: ['Earth Fissures', 'InSAR Coherence Mask', 'Cumulative', 'Yearly'],
       select: false,
     })
   })

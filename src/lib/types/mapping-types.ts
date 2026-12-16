@@ -377,7 +377,7 @@ export interface GroupLayerProps extends BaseLayerProps {
     variantSelector?: boolean;
     /**
      * Non-exclusive overlay layers rendered as compact toggles inside a `variantSelector`
-     * group. Flattened after `layers` so they stack below the active variant on the map.
+     * group. Flattened before `layers` so they stack above the active variant on the map.
      */
     companionLayers?: LayerProps[];
 }
