@@ -2,11 +2,11 @@ import React from 'react';
 import { TerrainCard } from '@/components/sidebar/terrain-card';
 import { CoordinateFormatCard } from '@/components/sidebar/coordinate-format-card';
 import { UnitsCard } from '@/components/sidebar/units-card';
-import { useMemo, useEffect, useCallback, useId, useRef } from 'react';
+import { useMemo, useCallback, useId } from 'react';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/query-keys';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { RadioTiles } from '@/components/ui/radio-tiles';
 import { Label } from '@/components/ui/label';
 import { MultiSelectCombobox } from '@/components/sidebar/filter/multi-select-combobox';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -21,27 +21,11 @@ import {
     type YesNoAll,
 } from '../../../-data/well-filters';
 
-const wellsHasCoreFilterConfig = {
-    label: "Cores/Cuttings Available?",
-    options: [
-        { value: "yes", label: "Yes" },
-        { value: "no", label: "No" },
-        { value: "all", label: "All" }
-    ] as const,
-};
-
-const wellsHasLasFilterConfig = {
-    label: "LAS Data Available?",
-    options: [
-        { value: "yes", label: "Yes" },
-        { value: "no", label: "No" },
-        { value: "all", label: "All" }
-    ] as const,
-};
-
-const formationNameMappingConfig = {
-    label: "Formation Present",
-};
+const YES_NO_ALL_OPTIONS: { value: YesNoAll; label: string }[] = [
+    { value: 'yes', label: 'Yes' },
+    { value: 'no', label: 'No' },
+    { value: 'all', label: 'All' },
+];
 
 interface FormationMapping {
     value: string; // Column name (e.g., 'fm_greenriver')
@@ -73,36 +57,19 @@ const useWellFilterManager = () => {
     const navigate = useNavigate({ from: '/carbonstorage/' });
     const search = useSearch({ from: '/_map/carbonstorage/' });
 
-    const rawFilter = useMemo(() =>
-        search.filters?.[wellWithTopsWMSTitle],
-        [search.filters]
-    );
-
-    const simpleState = useMemo(() =>
-        parseWellFilter(rawFilter),
-        [rawFilter]
-    );
-
-    const stateRef = useRef(simpleState);
-
-    useEffect(() => {
-        stateRef.current = simpleState;
-    }, [simpleState]);
+    const rawFilter = search.filters?.[wellWithTopsWMSTitle];
+    const simpleState = useMemo(() => parseWellFilter(rawFilter), [rawFilter]);
 
     const updateFilters = useCallback((newState: Partial<WellFilterState>) => {
-        const updatedState: WellFilterState = {
-            ...stateRef.current,
-            ...newState
-        };
-
-        const serialized = serializeWellFilter(updatedState);
-
-        // Get current filters from the search object directly
         navigate({
             search: (prev) => {
                 const currentFilters = prev.filters || {};
-                let newFilters: Record<string, string> | undefined;
+                const serialized = serializeWellFilter({
+                    ...parseWellFilter(currentFilters[wellWithTopsWMSTitle]),
+                    ...newState,
+                });
 
+                let newFilters: Record<string, string> | undefined;
                 if (serialized) {
                     newFilters = { ...currentFilters, [wellWithTopsWMSTitle]: serialized };
                 } else {
@@ -150,131 +117,73 @@ const MapConfigurations = () => {
     }, [updateFilters]);
 
     return (
-        <>
-            <div className='space-y-4 p-4 max-h-full overflow-y-auto'>
-                <div className="mb-4">
-                    <h2 className="text-lg font-medium">Map Configurations</h2>
-                </div>
-
-                <CoordinateFormatCard />
-
-                <UnitsCard />
-
-                {/* Card for Wells Database Filter */}
-                <Card>
-                    <CardHeader className="py-3 px-4">
-                        <CardTitle className="text-base">Filter Wells Database</CardTitle>
-                    </CardHeader>
-                    <CardContent className="p-4 space-y-4">
-                        <WellCoreFilter
-                            disabled={false}
-                            value={core}
-                            onChange={handleHasCoreChange}
-                        />
-
-                        <WellLasFilter
-                            disabled={false}
-                            value={las}
-                            onChange={handleHasLasChange}
-                        />
-
-                        <WellFormationFilter
-                            disabled={false}
-                            value={formations}
-                            onChange={handleFormationChange}
-                            mappings={formationMappings}
-                            isLoading={isFormationLoading}
-                            error={formationError}
-                            useAndOperator={formation_operator === 'and'}
-                            onOperatorChange={handleFormationOperatorChange}
-                        />
-                    </CardContent>
-                </Card>
-                <TerrainCard />
+        <div className='space-y-4 p-4 max-h-full overflow-y-auto'>
+            <div className="mb-4">
+                <h2 className="text-lg font-medium">Map Configurations</h2>
             </div>
-        </>
+
+            <CoordinateFormatCard />
+
+            <UnitsCard />
+
+            {/* Card for Wells Database Filter */}
+            <Card>
+                <CardHeader className="py-3 px-4">
+                    <CardTitle className="text-base">Filter Wells Database</CardTitle>
+                </CardHeader>
+                <CardContent className="p-4 space-y-4">
+                    <YesNoAllFilter
+                        label="Cores/Cuttings Available?"
+                        value={core}
+                        onChange={handleHasCoreChange}
+                    />
+
+                    <YesNoAllFilter
+                        label="LAS Data Available?"
+                        value={las}
+                        onChange={handleHasLasChange}
+                    />
+
+                    <WellFormationFilter
+                        value={formations}
+                        onChange={handleFormationChange}
+                        mappings={formationMappings}
+                        isLoading={isFormationLoading}
+                        error={formationError}
+                        useAndOperator={formation_operator === 'and'}
+                        onOperatorChange={handleFormationOperatorChange}
+                    />
+                </CardContent>
+            </Card>
+            <TerrainCard />
+        </div>
     );
 }
 
-// --- SUB-COMPONENTS ---
-const WellCoreFilter = React.memo(({
+const YesNoAllFilter = React.memo(({
+    label,
     value,
     onChange,
-    disabled
 }: {
-    value: YesNoAll,
-    onChange: (value: YesNoAll) => void,
-    disabled: boolean
+    label: string;
+    value: YesNoAll;
+    onChange: (value: YesNoAll) => void;
 }) => (
     <div>
-        <Label className="text-sm font-medium text-muted-foreground mb-2 block">
-            {wellsHasCoreFilterConfig.label}
-        </Label>
-        <RadioGroup
-            disabled={disabled}
+        <Label className="text-sm font-medium text-muted-foreground mb-2 block">{label}</Label>
+        <RadioTiles
+            label={label}
             value={value}
             onValueChange={onChange}
-            className="grid grid-cols-3 gap-2"
-        >
-            {wellsHasCoreFilterConfig.options.map(option => (
-                <div key={option.value}>
-                    <RadioGroupItem
-                        value={option.value}
-                        id={`hascore-filter-${option.value}`}
-                        className="peer sr-only"
-                    />
-                    <Label
-                        htmlFor={`hascore-filter-${option.value}`}
-                        className="flex flex-1 items-center justify-center rounded-md border-2 border-transparent bg-popover p-2 text-xs text-center cursor-pointer transition-colors hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary peer-data-[state=checked]:bg-primary peer-data-[state=checked]:text-primary-foreground"
-                    >
-                        {option.label}
-                    </Label>
-                </div>
-            ))}
-        </RadioGroup>
-    </div>
-));
-
-const WellLasFilter = React.memo(({
-    value,
-    onChange,
-    disabled
-}: {
-    value: YesNoAll,
-    onChange: (value: YesNoAll) => void,
-    disabled: boolean
-}) => (
-    <div>
-        <Label className="text-sm font-medium text-muted-foreground mb-2 block">
-            {wellsHasLasFilterConfig.label}
-        </Label>
-        <RadioGroup
-            disabled={disabled}
-            value={value}
-            onValueChange={onChange}
-            className="grid grid-cols-3 gap-2"
-        >
-            {wellsHasLasFilterConfig.options.map(option => (
-                <div key={option.value}>
-                    <RadioGroupItem
-                        value={option.value}
-                        id={`haslas-filter-${option.value}`}
-                        className="peer sr-only"
-                    />
-                    <Label
-                        htmlFor={`haslas-filter-${option.value}`}
-                        className="flex flex-1 items-center justify-center rounded-md border-2 border-transparent bg-popover p-2 text-xs text-center cursor-pointer transition-colors hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary peer-data-[state=checked]:bg-primary peer-data-[state=checked]:text-primary-foreground"
-                    >
-                        {option.label}
-                    </Label>
-                </div>
-            ))}
-        </RadioGroup>
+            options={YES_NO_ALL_OPTIONS}
+            className="grid-cols-3"
+            itemClassName="p-2 text-xs"
+        />
     </div>
 ));
 
 interface WellFormationFilterProps {
-    disabled: boolean;
+    disabled?: boolean;
     value: string[];
     onChange: (value: string[]) => void;
     mappings: FormationMapping[];
@@ -285,7 +194,7 @@ interface WellFormationFilterProps {
 }
 
 const WellFormationFilter = React.memo(({
-    disabled,
+    disabled = false,
     value,
     onChange,
     mappings,
@@ -330,7 +239,7 @@ const WellFormationFilter = React.memo(({
 
     return (
         <MultiSelectCombobox
-            label={formationNameMappingConfig.label}
+            label="Formation Present"
             placeholder="Select formations..."
             options={mappings}
             selected={value}
@@ -346,8 +255,7 @@ const WellFormationFilter = React.memo(({
     );
 });
 
-WellCoreFilter.displayName = 'WellCoreFilter';
-WellLasFilter.displayName = 'WellLasFilter';
+YesNoAllFilter.displayName = 'YesNoAllFilter';
 WellFormationFilter.displayName = 'WellFormationFilter';
 
 export default React.memo(MapConfigurations);
