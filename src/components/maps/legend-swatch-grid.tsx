@@ -202,7 +202,7 @@ export function LegendSwatchGrid({ items, isChecked, onToggle, columns = 'auto',
                 return (
                     <label
                         key={item.key}
-                        className={cn(LEGEND_ROW_CLASS, 'pr-1 cursor-pointer', item.disabled && 'opacity-40 cursor-not-allowed')}
+                        className={cn(LEGEND_ROW_CLASS, 'pr-1 cursor-pointer', item.disabled && 'text-muted-foreground cursor-not-allowed')}
                     >
                         <Checkbox
                             className="shrink-0"
