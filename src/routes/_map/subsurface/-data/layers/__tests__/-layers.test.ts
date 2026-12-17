@@ -119,11 +119,14 @@ describe('subsurface Oil and Gas Wells warehouse layer', () => {
         expect(lasTable?.displayAs).toBe('table');
     });
 
-    it('handles null, empty, and whitespace-only values in LAS related table display transforms', () => {
+    it('handles null, undefined, empty, whitespace-only, and non-string values in LAS related table display transforms', () => {
         expect(formatLasValue('Gamma Ray')).toBe('Gamma Ray');
         expect(formatLasValue('')).toBe('No Data');
         expect(formatLasValue('   ')).toBe('No Data');
         expect(formatLasValue(null)).toBe('No Data');
+        expect(formatLasValue(undefined)).toBe('No Data');
+        expect(formatLasValue(123)).toBe('123');
+        expect(formatLasValue(0)).toBe('0');
 
         const lasTable = wellsLayer?.sublayers?.[0]?.relatedTables?.find(
             (rt) => rt.fieldLabel === 'LAS File Information'

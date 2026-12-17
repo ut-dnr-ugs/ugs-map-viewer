@@ -5,8 +5,10 @@ import { formatNumeric } from "@/lib/utils";
 import { ucrcWellsConfig } from "@/routes/_map/-shared/layers/ucrc-wells";
 import { nonpetrolWellsConfig } from "@/routes/_map/-shared/layers/non-petroleum-wells";
 
-export const formatLasValue = (value: string | null) =>
-    value != null && value.trim() !== '' ? value : 'No Data';
+export const formatLasValue = (value: unknown): string => {
+    if (typeof value === 'string') return value.trim() !== '' ? value : 'No Data';
+    return value != null ? String(value) : 'No Data';
+};
 
 // Oil and Gas Wells — STAC-driven: pmtilesUrl, sourceLayer, renders,
 // downloadParquetUrl, and related Parquet tables come from `enmin_ccs_wells_formation`.
