@@ -23,7 +23,7 @@ interface MultiSelectComboboxProps {
     /** Optional per-option row counts, shown right-aligned in each item. */
     counts?: Record<string, number>;
     isLoading?: boolean;
-    /** Disables the trigger and replaces the empty text. */
+    /** Disables the trigger and shows an error label. */
     error?: Error | null;
     disabled?: boolean;
     selected: string[];
@@ -115,7 +115,6 @@ const MultiSelectCombobox = ({
                                 {index > 0 && chipSeparator && (
                                     <span className="mr-1 text-xs text-muted-foreground">{chipSeparator}</span>
                                 )}
-                                {/* A real button: a chip is the only way to drop one selection. */}
                                 <button
                                     type="button"
                                     disabled={disabled}
