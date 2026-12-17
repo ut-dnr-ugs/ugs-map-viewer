@@ -5,8 +5,9 @@ import type { Feature, Polygon, MultiPolygon } from 'geojson'
 import { PROD_GEOSERVER_URL } from '@/lib/constants'
 import { queryKeys } from '@/lib/query-keys'
 import { fetchAllWfsFeatures } from '@/lib/map/wfs-service'
-import { DATA_QUAL_ORDER, DISPLACEMENT_TYPE_NAME, getStyleNameForType, type DisplacementType } from './displacement-layers'
-import { fetchDisplacementSldBins, getZeroBound, type SldBin } from './displacement-sld-legend'
+import { DATA_QUAL_ORDER, DISPLACEMENT_TYPE_NAME, LOW_DATA_QUALS, getStyleNameForType, type DisplacementType } from './displacement-layers'
+import { isConfirmedLow, passesDataQuality } from './displacement-quality'
+import { binMatches, fetchDisplacementSldBins, getZeroBound, type SldBin } from './displacement-sld-legend'
 import { useDisplacementSource, sourceKey, fetchDisplacementFromParquet, parseGlStyleBins, type DisplacementDataSource } from './displacement-data-source'
 import { styleFragmentQueryOptions } from '@/components/maps/pmtiles-layer-source'
 
@@ -180,7 +181,6 @@ function useDistinctByType(
 
 // Module-level extractors/sorters so the `select` callback stays referentially
 // stable (TanStack memoizes by callback identity).
-const extractLocation = (p: DisplacementProps) => p.location
 const extractDataQual = (p: DisplacementProps) =>
     typeof p.data_qual === 'string' && p.data_qual.trim() ? p.data_qual : null
 // data_qual best→worst via DATA_QUAL_ORDER; unknown categories sort last, alphabetically.
@@ -197,39 +197,298 @@ export function useDisplacementYearsForType(type: DisplacementType): string[] {
     return useDistinctByType(type, getBucketYear)
 }
 
-export function useDisplacementBasinsForType(type: DisplacementType): string[] {
-    return useDistinctByType(type, extractLocation)
+const EMPTY_FEATURES: DisplacementFeature[] = []
+const EMPTY_BINS: SldBin[] = []
+
+// True when a contour band sits outside the SLD uncertainty deadband (shallow
+// edge > 0 and value_inches_min lands in a non-zero SLD bin).
+export function clearsSldDeadband(
+    props: Pick<DisplacementProps, 'value_inches_min' | 'value_inches_max'>,
+    plotBins: readonly SldBin[],
+): boolean {
+    const { value_inches_min: lo, value_inches_max: hi } = props
+    if (!Number.isFinite(lo) || !Number.isFinite(hi)) return false
+    return bandShallowMagnitude(lo, hi) > 0 && plotBins.some(b => binMatches(b, lo))
 }
 
-export interface DisplacementBasinYearIndex {
-    /** Years with at least one feature, per basin. */
+export type EmptyDisplacementReason =
+    | 'deadband-only'
+    | 'no-data-for-year'
+    | 'hidden-by-quality'
+    | 'below-threshold'
+    | 'uplift-only'
+    | 'no-features'
+
+export type BasinAvailabilityStatus =
+    | 'available'
+    | 'uplift-only'
+    | 'no-data-for-year'
+    | 'hidden-by-quality'
+    | 'below-threshold'
+    | 'deadband-only'
+
+export interface BasinAvailability {
+    basin: string
+    status: BasinAvailabilityStatus
+}
+
+export interface DiagnoseEmptyOptions {
+    rawScoped: readonly DisplacementFeature[]
+    plotBins: readonly SldBin[]
+    excludedQuals: ReadonlySet<string>
+    year?: string | null
+    threshold?: number
+    subsidenceOnly?: boolean
+}
+
+// Determine why a scoped set of displacement features produces no plotted rows,
+// returning null when at least one row passes every active gate.
+export function diagnoseEmptyDisplacement({
+    rawScoped,
+    plotBins,
+    excludedQuals,
+    year = null,
+    threshold = 0,
+    subsidenceOnly = true,
+}: DiagnoseEmptyOptions): EmptyDisplacementReason | null {
+    if (rawScoped.length === 0 || plotBins.length === 0) return 'no-features'
+
+    const aboveDeadband = rawScoped.filter(f => clearsSldDeadband(f.properties, plotBins))
+    if (aboveDeadband.length === 0) return 'deadband-only'
+
+    const candidates = year
+        ? aboveDeadband.filter(f => getBucketYear(f.properties) === year)
+        : aboveDeadband
+    if (candidates.length === 0) {
+        // Other years have above-deadband rows, but if every other year also
+        // fails quality or threshold, report that active filter instead of
+        // claiming data is available in other years.
+        const anyQual = excludedQuals.size === 0
+            ? aboveDeadband
+            : aboveDeadband.filter(f => passesDataQuality(f.properties, excludedQuals))
+        if (anyQual.length === 0) return 'hidden-by-quality'
+        const anyThresh = threshold > 0
+            ? anyQual.filter(f => bandShallowMagnitude(f.properties.value_inches_min, f.properties.value_inches_max) >= threshold)
+            : anyQual
+        if (anyThresh.length === 0) return 'below-threshold'
+        return 'no-data-for-year'
+    }
+
+    const qualPassed = excludedQuals.size === 0
+        ? candidates
+        : candidates.filter(f => passesDataQuality(f.properties, excludedQuals))
+    if (qualPassed.length === 0) return 'hidden-by-quality'
+
+    const threshPassed = threshold > 0
+        ? qualPassed.filter(f => bandShallowMagnitude(f.properties.value_inches_min, f.properties.value_inches_max) >= threshold)
+        : qualPassed
+    if (threshPassed.length === 0) return 'below-threshold'
+
+    if (subsidenceOnly && !threshPassed.some(f => f.properties.value_inches_min < 0)) {
+        return 'uplift-only'
+    }
+
+    return null
+}
+
+// True when at least one above-deadband candidate row in scope is an excluded
+// unconfirmed low/very-low contour, so empty-state copy only suggests toggling
+// "Low quality" when doing so will actually reveal data.
+export function hasHiddenUnconfirmedLow(
+    rawScoped: readonly DisplacementFeature[],
+    plotBins: readonly SldBin[],
+    excludedQuals: ReadonlySet<string>,
+    year: string | null = null,
+): boolean {
+    if (rawScoped.length === 0 || plotBins.length === 0 || excludedQuals.size === 0) return false
+    const aboveDeadband = rawScoped.filter(f => clearsSldDeadband(f.properties, plotBins))
+    const inYear = year ? aboveDeadband.filter(f => getBucketYear(f.properties) === year) : aboveDeadband
+    const candidates = inYear.length > 0 ? inYear : aboveDeadband
+    return candidates.some(f => {
+        const qual = String(f.properties.data_qual ?? '')
+        return !isConfirmedLow(f.properties)
+            && (LOW_DATA_QUALS as readonly string[]).includes(qual)
+            && excludedQuals.has(qual)
+    })
+}
+
+export interface ClassifyBasinsOptions {
+    type: DisplacementType
+    plotBins: readonly SldBin[]
+    excludedQuals: ReadonlySet<string>
+    effectiveYear: string | null
+    threshold?: number
+}
+
+export interface DisplacementBasinAvailabilityResult {
+    basins: BasinAvailability[]
+    /** Years with at least one visible measured contour, per basin. */
     yearsByBasin: Record<string, ReadonlySet<string>>
-    /** Basins with at least one feature, per year. */
-    basinsByYear: Record<string, ReadonlySet<string>>
 }
 
-const EMPTY_INDEX: DisplacementBasinYearIndex = { yearsByBasin: {}, basinsByYear: {} }
-
-// Cross-index of basin <-> year coverage for a type, built in one pass over
-// the raw feature array. Backs the filter panel's mutual graying: picking a
-// basin narrows which years have data for it, and picking a year narrows
-// which basins have data for it.
-export function useDisplacementBasinYearIndexForType(type: DisplacementType): DisplacementBasinYearIndex {
-    const select = useCallback((features: DisplacementFeature[]): DisplacementBasinYearIndex => {
-        const yearsByBasin: Record<string, Set<string>> = {}
-        const basinsByYear: Record<string, Set<string>> = {}
-        for (const f of features) {
-            if (f.properties.type !== type) continue
-            const basin = f.properties.location
-            const year = getBucketYear(f.properties)
-            if (!basin || !year) continue
-            ;(yearsByBasin[basin] ??= new Set()).add(year)
-            ;(basinsByYear[year] ??= new Set()).add(basin)
+// Classify every distinct basin for a displacement type against SLD deadband,
+// active year, Data quality exclusions, and threshold, and index measured years
+// per basin for mutual year-picker graying.
+export function classifyBasinsForType(
+    features: readonly DisplacementFeature[],
+    { type, plotBins, excludedQuals, effectiveYear, threshold = 0 }: ClassifyBasinsOptions,
+): DisplacementBasinAvailabilityResult {
+    const byBasin = new Map<string, DisplacementFeature[]>()
+    for (const f of features) {
+        if (f.properties.type !== type) continue
+        const loc = f.properties.location
+        if (!loc) continue
+        let list = byBasin.get(loc)
+        if (!list) {
+            list = []
+            byBasin.set(loc, list)
         }
-        return { yearsByBasin, basinsByYear }
-    }, [type])
-    const { data = EMPTY_INDEX } = useQuery({ ...displacementFeaturesQueryOptions(useDisplacementSource()), select })
-    return data
+        list.push(f)
+    }
+
+    const sortedNames = Array.from(byBasin.keys()).sort()
+    const basins: BasinAvailability[] = []
+    const yearsByBasin: Record<string, Set<string>> = {}
+    const binsLoaded = plotBins.length > 0
+
+    for (const basin of sortedNames) {
+        const rows = byBasin.get(basin)
+        if (!rows) continue
+        const years = new Set<string>()
+
+        if (!binsLoaded) {
+            // While SLD bins are still loading, fall back to raw year presence
+            // so basins never flash as deadband-only.
+            for (const f of rows) {
+                const y = getBucketYear(f.properties)
+                if (y) years.add(y)
+            }
+            const status: BasinAvailabilityStatus = effectiveYear && !years.has(effectiveYear)
+                ? 'no-data-for-year'
+                : 'available'
+            basins.push({ basin, status })
+            yearsByBasin[basin] = years
+            continue
+        }
+
+        for (const f of rows) {
+            if (!clearsSldDeadband(f.properties, plotBins)) continue
+            if (excludedQuals.size > 0 && !passesDataQuality(f.properties, excludedQuals)) continue
+            if (threshold > 0 && bandShallowMagnitude(f.properties.value_inches_min, f.properties.value_inches_max) < threshold) continue
+            const y = getBucketYear(f.properties)
+            if (y) years.add(y)
+        }
+        yearsByBasin[basin] = years
+
+        const reason = diagnoseEmptyDisplacement({
+            rawScoped: rows,
+            plotBins,
+            excludedQuals,
+            year: effectiveYear,
+            threshold,
+            subsidenceOnly: true,
+        })
+        const status: BasinAvailabilityStatus = reason === null || reason === 'no-features'
+            ? 'available'
+            : reason
+        basins.push({ basin, status })
+    }
+
+    return { basins, yearsByBasin }
+}
+
+export interface EmptyDisplacementMessageOptions {
+    reason: EmptyDisplacementReason
+    scopeLabel?: string | null
+    year?: string | null
+    zeroBound?: number | null
+    threshold?: number
+    unit: string
+    isRate?: boolean
+    unconfirmedLowExcluded?: boolean
+}
+
+function formatBound(bound: number): string {
+    return String(Number(bound.toFixed(2)))
+}
+
+export function formatEmptyDisplacementMessage({
+    reason,
+    scopeLabel,
+    year,
+    zeroBound,
+    threshold,
+    unit,
+    isRate = false,
+    unconfirmedLowExcluded = false,
+}: EmptyDisplacementMessageOptions): string {
+    const inScope = scopeLabel ? ` in ${scopeLabel}` : ''
+    switch (reason) {
+        case 'deadband-only':
+            return zeroBound != null && zeroBound > 0
+                ? `All measurements${inScope} fall within the ±${formatBound(zeroBound)} ${unit} error range.`
+                : `All measurements${inScope} fall within the measurement error range.`
+        case 'hidden-by-quality':
+            return unconfirmedLowExcluded
+                ? `Measured displacement${inScope} is hidden by Data quality under Refine (enable Low quality to show unconfirmed contours).`
+                : `Measured displacement${inScope} is hidden by the current Data quality filter under Refine.`
+        case 'uplift-only': {
+            const yearPhrase = year ? ` in ${year}` : ''
+            return isRate
+                ? `Measured uplift only${inScope}${yearPhrase} — no subsidence above the error range.`
+                : `Measured uplift only${inScope}${yearPhrase} — no subsidence to plot.`
+        }
+        case 'no-data-for-year':
+            return year
+                ? `No measured displacement${inScope} for ${year} (data is available in other years).`
+                : `No measured displacement${inScope} for the selected year (data is available in other years).`
+        case 'below-threshold':
+            return `Measured displacement${inScope} is below the ≥ ${(threshold ?? 0).toFixed(1)} ${unit} threshold under Refine.`
+        case 'no-features':
+            return isRate
+                ? 'No basins above the error range in the current filters.'
+                : 'No measured subsidence in the current filters.'
+    }
+}
+
+export function useDisplacementBasinAvailabilityForType(
+    type: DisplacementType,
+    {
+        excludedQuals,
+        effectiveYear,
+        threshold = 0,
+    }: {
+        excludedQuals: ReadonlySet<string>
+        effectiveYear: string | null
+        threshold?: number
+    },
+): DisplacementBasinAvailabilityResult & {
+    isLoading: boolean
+    isError: boolean
+} {
+    const {
+        data: features = EMPTY_FEATURES,
+        isLoading: featuresLoading,
+        isError: featuresError,
+    } = useDisplacementFeaturesByType(type)
+    const styleName = getStyleNameForType(type) ?? ''
+    const {
+        data: sldBins = EMPTY_BINS,
+        isLoading: binsLoading,
+        isError: binsError,
+    } = useDisplacementSldBins(styleName)
+    const plotBins = useMemo(() => sldBins.filter(b => !b.isZero), [sldBins])
+
+    const classified = useMemo(
+        () => classifyBasinsForType(features, { type, plotBins, excludedQuals, effectiveYear, threshold }),
+        [features, type, plotBins, excludedQuals, effectiveYear, threshold],
+    )
+
+    return {
+        ...classified,
+        isLoading: featuresLoading || binsLoading,
+        isError: featuresError || binsError,
+    }
 }
 
 export function useDisplacementDataQualsForType(type: DisplacementType): string[] {

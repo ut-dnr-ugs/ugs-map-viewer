@@ -12,6 +12,9 @@ import {
   flattenArcGisLayers,
   flattenDataLayers,
   flattenDataLayersWithAncestors,
+  getGroupChildren,
+  findLayerByTitle,
+  computeVariantGroupState,
   resolveLeafVisibility,
   isWithinZoomRange,
   effectiveZoomRange,
@@ -376,5 +379,66 @@ describe('effectiveZoomRange', () => {
 
   it('keeps the lower of the configured max and the scale cap', () => {
     expect(effectiveZoomRange({ ...wmsLayer, visibleZoomRange: [5, 10], maxScale: 62_500 }, 39.5)).toEqual([5, 10])
+  })
+})
+
+describe('companionLayers traversal', () => {
+  const surfaceA: WMSLayerProps = { ...wmsLayer, title: 'Cumulative' }
+  const surfaceB: WMSLayerProps = { ...wmsLayer, title: 'Yearly', visible: false }
+  const mask: WMSLayerProps = { ...wmsLayer, title: 'InSAR Coherence Mask', visible: false }
+  const variantWithCompanion: GroupLayerProps = {
+    type: 'group',
+    title: 'Displacement (InSAR)',
+    variantSelector: true,
+    layers: [surfaceA, surfaceB],
+    companionLayers: [mask],
+  }
+  const outerGroup: GroupLayerProps = {
+    type: 'group',
+    title: 'Land Subsidence',
+    layers: [variantWithCompanion],
+  }
+
+  it('getGroupChildren returns companionLayers before layers and handles omitted arrays', () => {
+    expect(getGroupChildren(variantWithCompanion)).toEqual([mask, surfaceA, surfaceB])
+    expect(getGroupChildren({ type: 'group', title: 'OnlyCompanions', companionLayers: [mask] })).toEqual([mask])
+    expect(getGroupChildren({ type: 'group', title: 'Empty' })).toEqual([])
+  })
+
+  it('flattenLeaves places companionLayers before variant layers so overlays draw on top', () => {
+    expect(flattenLeaves([variantWithCompanion], isWMSLayer)).toEqual([mask, surfaceA, surfaceB])
+  })
+
+  it('flattenDataLayersWithAncestors places companionLayers before variants with full ancestor chain', () => {
+    expect(flattenDataLayersWithAncestors([outerGroup])).toEqual([
+      { layer: mask, ancestorGroupTitles: ['Land Subsidence', 'Displacement (InSAR)'] },
+      { layer: surfaceA, ancestorGroupTitles: ['Land Subsidence', 'Displacement (InSAR)'] },
+      { layer: surfaceB, ancestorGroupTitles: ['Land Subsidence', 'Displacement (InSAR)'] },
+    ])
+  })
+
+  it('findLayerByTitle finds companion layers inside nested groups', () => {
+    expect(findLayerByTitle([outerGroup], 'InSAR Coherence Mask')).toBe(mask)
+  })
+
+  it('findAncestorGroupTitles returns enclosing groups for companion layers', () => {
+    expect(findAncestorGroupTitles([outerGroup], 'InSAR Coherence Mask')).toEqual([
+      'Land Subsidence',
+      'Displacement (InSAR)',
+    ])
+  })
+
+  it('computeVariantGroupState marks group on without highlighting a variant when only a companion is selected', () => {
+    expect(
+      computeVariantGroupState(['Cumulative', 'Yearly'], ['InSAR Coherence Mask'], new Set(['InSAR Coherence Mask'])),
+    ).toEqual({ hasVariantOn: false, hasCompanionOn: true, isOn: true })
+
+    expect(
+      computeVariantGroupState(['Cumulative', 'Yearly'], ['InSAR Coherence Mask'], new Set(['Cumulative'])),
+    ).toEqual({ hasVariantOn: true, hasCompanionOn: false, isOn: true })
+
+    expect(
+      computeVariantGroupState(['Cumulative', 'Yearly'], ['InSAR Coherence Mask'], new Set()),
+    ).toEqual({ hasVariantOn: false, hasCompanionOn: false, isOn: false })
   })
 })

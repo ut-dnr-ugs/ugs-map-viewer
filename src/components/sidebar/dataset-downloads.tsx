@@ -8,7 +8,7 @@ import { Link } from '@/components/ui/link';
 import { useGetLayerConfigs } from '@/hooks/use-get-layer-configs';
 import { useGetCurrentPage } from '@/hooks/use-get-current-page';
 import { EXPORT_DISABLED_PAGES, MAPS_ASSETS_CDN_URL } from '@/lib/constants';
-import { isPMTilesLayer, isWMSLayer } from '@/lib/map/layer-utils';
+import { getGroupChildren, isGroupLayer, isPMTilesLayer, isWMSLayer } from '@/lib/map/layer-utils';
 import { fetchStacItemIndex } from '@/lib/map/stac/stac-layer';
 import type { FilterSpecification } from 'maplibre-gl';
 import type { LayerProps, RelatedTable } from '@/lib/types/mapping-types';
@@ -34,7 +34,7 @@ const relatedTablesOf = (layer: LayerProps): RelatedTable[] =>
 
 const collectDatasets = (layers: LayerProps[]): DownloadableDataset[] =>
     layers.flatMap(layer => {
-        if ('layers' in layer && Array.isArray(layer.layers)) return collectDatasets(layer.layers);
+        if (isGroupLayer(layer)) return collectDatasets(getGroupChildren(layer));
         if (!layer.title || !(isWMSLayer(layer) || isPMTilesLayer(layer))) return [];
         return [{
             title: layer.title,

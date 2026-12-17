@@ -13,7 +13,7 @@ import type { LayerContentProps, ExtendedFeature } from '@/components/maps/popup
 import { QueryResultsTable } from '@/components/data-table/query-results-table'
 import { useGetLayerConfigsData } from '@/hooks/use-get-layer-configs'
 import { useLayerUrl } from '@/context/layer-url-provider'
-import { flattenDataLayersWithAncestors, isPMTilesLayer, resolveLeafVisibility } from '@/lib/map/layer-utils'
+import { flattenDataLayersWithAncestors, getGroupChildren, isGroupLayer, isPMTilesLayer, resolveLeafVisibility } from '@/lib/map/layer-utils'
 import { useMapUrlSync, type ViewMode } from '@/hooks/use-map-url-sync'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { PopupContentWithPagination } from '@/components/maps/popups/popup-content-with-pagination'
@@ -40,6 +40,7 @@ import { activeRenderOf, fetchSpriteIconUrls, fetchStyleFragment } from '@/compo
 import { swatchShapeOf, swatchSvgHtml, type SwatchShape } from '@/lib/legend/swatch-shape'
 import { entryIcon, legendHasIcons } from '@/lib/legend/legend-lookups'
 import { createSVGSymbol } from '@/lib/legend/symbol-generator'
+import { parseRasterColormapEntries } from '@/lib/legend/wms-raster-colormap'
 import { createRasterSymbol } from '@/lib/legend/symbolizers/raster'
 import { loadCogMetadata, deriveRange } from '@/hooks/use-cog-metadata'
 import type { Legend, Symbolizer } from '@/lib/types/geoserver-types'
@@ -69,7 +70,7 @@ const NO_LAYERS: LayerProps[] = []
 
 // Helper to fetch legend data for currently-displayed WMS layers (filtered by map extent).
 // "Displayed" = leaf checkbox on AND parent group toggle on, computed from URL state.
-async function fetchLegendDataForVisibleLayers(
+export async function fetchLegendDataForVisibleLayers(
   layers: LayerProps[],
   displayedTitles: Set<string>,
   bounds?: MapBounds,
@@ -80,8 +81,8 @@ async function fetchLegendDataForVisibleLayers(
   const getVisibleWmsLayers = (layerArray: LayerProps[]): VisibleWmsLayer[] => {
     const visible: VisibleWmsLayer[] = []
     for (const layer of layerArray) {
-      if (layer.type === 'group' && 'layers' in layer) {
-        visible.push(...getVisibleWmsLayers(layer.layers || []))
+      if (isGroupLayer(layer)) {
+        visible.push(...getVisibleWmsLayers(getGroupChildren(layer)))
       } else if (layer.type === 'wms' && displayedTitles.has(layer.title || '')) {
         const wmsLayer = layer as WMSLayerProps
         const sublayer = wmsLayer.sublayers?.[0]
@@ -100,8 +101,8 @@ async function fetchLegendDataForVisibleLayers(
   const getVisibleCogLayers = (layerArray: LayerProps[]): COGLayerProps[] => {
     const visible: COGLayerProps[] = []
     for (const layer of layerArray) {
-      if (layer.type === 'group' && 'layers' in layer) {
-        visible.push(...getVisibleCogLayers(layer.layers || []))
+      if (isGroupLayer(layer)) {
+        visible.push(...getVisibleCogLayers(getGroupChildren(layer)))
       } else if (layer.type === 'cog' && layer.visible) {
         visible.push(layer as COGLayerProps)
       }
@@ -112,8 +113,8 @@ async function fetchLegendDataForVisibleLayers(
   const getVisiblePmtilesLayers = (layerArray: LayerProps[]): PMTilesLayerProps[] => {
     const visible: PMTilesLayerProps[] = []
     for (const layer of layerArray) {
-      if (layer.type === 'group' && 'layers' in layer) {
-        visible.push(...getVisiblePmtilesLayers(layer.layers || []))
+      if (isGroupLayer(layer)) {
+        visible.push(...getVisiblePmtilesLayers(getGroupChildren(layer)))
       } else if (isPMTilesLayer(layer) && displayedTitles.has(layer.title || '')) {
         visible.push(layer)
       }
@@ -218,6 +219,18 @@ async function fetchLegendDataForVisibleLayers(
       if (!contentType?.includes('application/json')) continue
 
       const legendData: Legend = await response.json()
+      const rasterEntries = parseRasterColormapEntries(legendData)
+      if (rasterEntries.length > 0) {
+        results.push({
+          layerTitle: layer.title,
+          symbols: rasterEntries.map(entry => ({
+            label: entry.label,
+            svgHtml: swatchSvgHtml('fill', entry.color),
+          })),
+        })
+        continue
+      }
+
       const rules = legendData?.Legend?.[0]?.rules || []
 
       if (rules.length === 0) continue

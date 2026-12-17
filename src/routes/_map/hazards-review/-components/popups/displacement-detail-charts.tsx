@@ -7,7 +7,7 @@ import { deepestSubsidenceByYear, subsidedAreaByYear } from './displacement-anal
 import { binMatches, type SldBin } from './displacement-sld-legend'
 import { bandShallowMagnitude, getBinBoundaries } from './displacement-thresholds'
 import type { ChartedType } from './displacement-layers'
-import type { DisplacementFeature } from './use-displacement-queries'
+import { clearsSldDeadband, type DisplacementFeature } from './use-displacement-queries'
 import { ChartHoverReadout, HoveredChartLabelReporter, renderNoChartTooltip, type ChartReadoutItem } from './displacement-chart-hover'
 
 // The depth + affected-area chart pair: depth over time on top, area below, the
@@ -38,6 +38,8 @@ interface DisplacementDetailChartsProps {
     /** Deepest-band color for the depth line, matching the sidebar. */
     lineColor: string
     yearAxisLabel: string
+    /** Specific explanation shown when no subsidence rows pass the current filters. */
+    emptyMessage?: string
 }
 
 interface DetailRow {
@@ -51,7 +53,7 @@ interface DetailRow {
 }
 
 export const DisplacementDetailCharts = memo(function DisplacementDetailCharts({
-    typeValue, scoped, threshold, plotBins, lineColor, yearAxisLabel,
+    typeValue, scoped, threshold, plotBins, lineColor, yearAxisLabel, emptyMessage,
 }: DisplacementDetailChartsProps) {
     const [depthMode, setDepthMode] = useState<'cumulative' | 'change'>('cumulative')
     const [areaMode, setAreaMode] = useState<'total' | 'bydepth'>('total')
@@ -87,8 +89,7 @@ export const DisplacementDetailCharts = memo(function DisplacementDetailCharts({
     const rows = useMemo<DetailRow[]>(() => {
         const measured = scoped.filter(f => {
             const { value_inches_min: v, value_inches_max: hi } = f.properties
-            const shallow = bandShallowMagnitude(v, hi)
-            return v < 0 && shallow > 0 && shallow >= threshold && findBinLocal(plotBins, v) !== undefined
+            return v < 0 && clearsSldDeadband(f.properties, plotBins) && bandShallowMagnitude(v, hi) >= threshold
         })
         const areaMi2Of = (f: DisplacementFeature) => area(f) * SQM_TO_SQMI
         const depthMap = deepestSubsidenceByYear(measured)
@@ -131,7 +132,11 @@ export const DisplacementDetailCharts = memo(function DisplacementDetailCharts({
     }
 
     if (rows.length === 0) {
-        return <p className="py-8 text-center text-sm text-muted-foreground">No measured subsidence in the current filters.</p>
+        return (
+            <p className="py-8 text-center text-sm text-muted-foreground">
+                {emptyMessage ?? 'No measured subsidence in the current filters.'}
+            </p>
+        )
     }
 
     return (
