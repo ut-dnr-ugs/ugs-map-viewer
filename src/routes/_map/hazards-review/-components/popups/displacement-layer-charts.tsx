@@ -862,12 +862,13 @@ export function DisplacementLayerCharts({ typeValue, layerTitle, mode = 'panel' 
                     onClick={() => setAdvancedOpen(o => !o)}
                     aria-expanded={advancedOpen}
                     aria-controls={advancedId}
-                    className="flex items-center gap-1 self-start rounded px-1 -ml-1 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex items-center gap-1 self-start rounded px-1 -ml-1 py-1 text-xs text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                     {advancedOpen
                         ? <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                         : <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
-                    <span>Advanced · vertical displacement by area</span>
+                    <span className="font-semibold">Advanced</span>
+                    <span className="text-muted-foreground">· vertical displacement by area</span>
                 </button>
                 {advancedOpen && (
                 <div id={advancedId}>
