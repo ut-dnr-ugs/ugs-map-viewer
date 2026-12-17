@@ -45,6 +45,8 @@ interface BaseFieldConfig {
     type: 'string' | 'number' | 'date' | 'custom';
     /** Tooltip text shown on hover over the field label */
     description?: string;
+    /** Hide the property title/label in the popup (e.g. for standalone link fields) */
+    hideLabel?: boolean;
     /** Whether this field is sortable in the table. Defaults to true for string/number/date, false for custom. */
     sortable?: boolean;
     /**
@@ -439,6 +441,8 @@ export interface RelatedTable {
     fieldLabel: string;
     /** Optional description shown as tooltip on the field label */
     description?: string;
+    /** If true, related table data is NOT fetched until the user expands the section */
+    lazy?: boolean;
     /** Optional icon to render beside the collapsible section label ('chart' for LineChart or custom ReactNode) */
     icon?: 'chart' | ReactNode;
     /** Optional custom content renderer for this related table section */
