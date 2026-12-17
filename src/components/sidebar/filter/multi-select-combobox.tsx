@@ -38,14 +38,16 @@ interface MultiSelectComboboxProps {
     selectedSummary?: (count: number) => string;
 }
 
-const toOption = (option: string | ComboboxOption): ComboboxOption =>
-    typeof option === 'string' ? { value: option, label: option } : option;
+const toOption = (option: string | ComboboxOption): ComboboxOption => {
+    if (typeof option === 'string') return { value: option, label: option };
+    return { value: option.value, label: option.label.trim() || option.value };
+};
 
 // cmdk keys items by this string: two options sharing a label would collide, and an empty
 // one drops the whole list out of keyboard navigation.
-const searchValue = (label: string, value: string) => {
-    const trimmed = label.trim();
-    return (trimmed && trimmed !== value ? `${trimmed} ${value}` : value).toLowerCase();
+const searchValue = (label: string, value: string, aliases: readonly string[] = []) => {
+    const parts = [label, ...aliases, value].map(s => s.trim()).filter(Boolean);
+    return [...new Set(parts)].join(' ').toLowerCase();
 };
 
 const MultiSelectCombobox = ({
@@ -67,30 +69,36 @@ const MultiSelectCombobox = ({
     // `combobox` takes no name from its contents; referencing the label AND the trigger keeps
     // the field name and the current selection in the announced name.
     const labelId = useId();
-    // Referencing the trigger too keeps its own text in the name.
     const triggerId = useId();
 
-    // Two labels can map to one value (the formation aliases do), which would duplicate React keys.
-    const items = useMemo(() => {
-        const byValue = new Map<string, ComboboxOption>();
+    // Two labels can map to one value (the formation aliases do), which would duplicate React keys;
+    // fold secondary labels into `aliases` so they stay searchable.
+    const { items, byValue } = useMemo(() => {
+        const map = new Map<string, ComboboxOption & { aliases: string[] }>();
         for (const option of options) {
             const item = toOption(option);
-            if (!byValue.has(item.value)) byValue.set(item.value, item);
+            const existing = map.get(item.value);
+            if (!existing) {
+                map.set(item.value, { ...item, aliases: [] });
+            } else if (item.label !== existing.label && !existing.aliases.includes(item.label)) {
+                existing.aliases.push(item.label);
+            }
         }
-        return [...byValue.values()];
+        return { items: [...map.values()], byValue: map };
     }, [options]);
-    const labels = useMemo(() => new Map(items.map(o => [o.value, o.label])), [items]);
 
     const handleSelect = useCallback((value: string) => {
         if (selected.includes(value)) onChange(selected.filter(v => v !== value));
         else onChange([...selected, value]);
     }, [selected, onChange]);
 
-    const handleRemove = useCallback((value: string) => {
-        onChange(selected.filter(v => v !== value));
-    }, [selected, onChange]);
-
-    const summary = selectedSummary?.(selected.length) ?? `${selected.length} selected`;
+    const triggerText = error
+        ? 'Error loading data'
+        : isLoading
+            ? 'Loading...'
+            : selected.length === 0
+                ? placeholder
+                : (selectedSummary?.(selected.length) ?? `${selected.length} selected`);
 
     return (
         <div>
@@ -100,23 +108,30 @@ const MultiSelectCombobox = ({
 
             {selected.length > 0 && (
                 <div className="mb-2 flex flex-wrap items-center gap-1">
-                    {selected.map((value, index) => (
-                        <div key={value} className="flex items-center">
-                            {index > 0 && chipSeparator && (
-                                <span className="mr-1 text-xs text-muted-foreground">{chipSeparator}</span>
-                            )}
-                            {/* A real button: a chip is the only way to drop one selection. */}
-                            <button
-                                type="button"
-                                onClick={() => handleRemove(value)}
-                                aria-label={`Remove ${labels.get(value) ?? value}`}
-                                className={cn(badgeVariants({ variant: 'default' }), 'cursor-pointer text-xs')}
-                            >
-                                {labels.get(value) ?? value}
-                                <X className="ml-1 h-3 w-3 flex-shrink-0" aria-hidden="true" />
-                            </button>
-                        </div>
-                    ))}
+                    {selected.map((value, index) => {
+                        const chipLabel = byValue.get(value)?.label ?? value;
+                        return (
+                            <div key={value} className="flex items-center">
+                                {index > 0 && chipSeparator && (
+                                    <span className="mr-1 text-xs text-muted-foreground">{chipSeparator}</span>
+                                )}
+                                {/* A real button: a chip is the only way to drop one selection. */}
+                                <button
+                                    type="button"
+                                    disabled={disabled}
+                                    onClick={() => handleSelect(value)}
+                                    aria-label={`Remove ${chipLabel}`}
+                                    className={cn(
+                                        badgeVariants({ variant: 'default' }),
+                                        'cursor-pointer text-xs disabled:pointer-events-none disabled:opacity-50',
+                                    )}
+                                >
+                                    {chipLabel}
+                                    <X className="ml-1 h-3 w-3 flex-shrink-0" aria-hidden="true" />
+                                </button>
+                            </div>
+                        );
+                    })}
                 </div>
             )}
 
@@ -131,7 +146,7 @@ const MultiSelectCombobox = ({
                         className="w-full justify-between text-xs h-9"
                         disabled={disabled || isLoading || !!error}
                     >
-                        {selected.length === 0 ? placeholder : summary}
+                        {triggerText}
                         <ChevronsUpDown className="ml-2 h-3 w-3 shrink-0 opacity-50" />
                     </Button>
                 </PopoverTrigger>
@@ -140,11 +155,9 @@ const MultiSelectCombobox = ({
                     <Command>
                         <CommandInput placeholder={`Search ${label.toLowerCase()}...`} className="h-8 text-xs" />
                         <CommandList>
-                            <CommandEmpty>
-                                {isLoading ? 'Loading...' : error ? 'Error loading data' : 'No results.'}
-                            </CommandEmpty>
+                            <CommandEmpty>No results.</CommandEmpty>
                             <CommandGroup>
-                                {clearAllLabel && (
+                                {clearAllLabel && selected.length > 0 && (
                                     <CommandItem
                                         key="clear-all"
                                         value={clearAllLabel.toLowerCase()}
@@ -152,27 +165,31 @@ const MultiSelectCombobox = ({
                                         className="text-xs"
                                     >
                                         {/* An action, not an option — the check only reserves its column. */}
-                                        <Check className="mr-2 h-3 w-3 opacity-0" aria-hidden />
+                                        <Check className="mr-2 h-3 w-3 opacity-0" aria-hidden="true" />
                                         {clearAllLabel}
                                     </CommandItem>
                                 )}
-                                {items.map(({ value, label: optionLabel }) => (
-                                    <CommandItem
-                                        key={value}
-                                        value={searchValue(optionLabel, value)}
-                                        onSelect={() => handleSelect(value)}
-                                        className={cn('text-xs', counts?.[value] === 0 && 'opacity-60')}
-                                    >
-                                        <Check className={cn(
-                                            'mr-2 h-3 w-3',
-                                            selected.includes(value) ? 'opacity-100' : 'opacity-0'
-                                        )} />
-                                        {optionLabel}
-                                        {counts?.[value] != null && (
-                                            <span className="ml-auto pl-2 text-muted-foreground">{counts[value].toLocaleString()}</span>
-                                        )}
-                                    </CommandItem>
-                                ))}
+                                {items.map(({ value, label: optionLabel, aliases }) => {
+                                    const isSelected = selected.includes(value);
+                                    return (
+                                        <CommandItem
+                                            key={value}
+                                            value={searchValue(optionLabel, value, aliases)}
+                                            onSelect={() => handleSelect(value)}
+                                            className={cn('text-xs', counts?.[value] === 0 && 'text-muted-foreground')}
+                                        >
+                                            <Check
+                                                className={cn('mr-2 h-3 w-3', isSelected ? 'opacity-100' : 'opacity-0')}
+                                                aria-hidden="true"
+                                            />
+                                            {optionLabel}
+                                            {isSelected && <span className="sr-only"> (selected)</span>}
+                                            {counts?.[value] != null && (
+                                                <span className="ml-auto pl-2 text-muted-foreground">{counts[value].toLocaleString()}</span>
+                                            )}
+                                        </CommandItem>
+                                    );
+                                })}
                             </CommandGroup>
                         </CommandList>
                     </Command>

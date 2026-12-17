@@ -304,8 +304,12 @@ function CategoryLegendGrid(
                         emit(next)
                     }
                     return (
-                        <div key={g.key} className={cn("flex flex-col gap-1", groupDisabled && "opacity-40")}>
-                            <label className={cn(LEGEND_ROW_CLASS, "border-t border-border pt-1.5 mt-0.5 cursor-pointer", groupDisabled && "cursor-not-allowed")}>
+                        <div key={g.key} className="flex flex-col gap-1">
+                            <label className={cn(
+                                LEGEND_ROW_CLASS,
+                                "border-t border-border pt-1.5 mt-0.5 cursor-pointer",
+                                groupDisabled && "text-muted-foreground cursor-not-allowed",
+                            )}>
                                 <Checkbox
                                     className="shrink-0"
                                     checked={groupChecked}
