@@ -293,12 +293,13 @@ function DisplacementLayerFilters({ typeValue }: { typeValue: DisplacementType }
                         onClick={() => setRefineOpen(o => !o)}
                         aria-expanded={refineOpen}
                         aria-controls={refineId}
-                        className="flex items-center gap-1 self-start rounded px-1 -ml-1 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="flex items-center gap-1 self-start rounded px-1 -ml-1 py-1 text-xs text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                         {refineOpen
                             ? <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                             : <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
-                        <span>Refine · data quality{isCharted ? ', threshold' : ''}</span>
+                        <span className="font-semibold">Refine</span>
+                        <span className="text-muted-foreground">· data quality{isCharted ? ', threshold' : ''}</span>
                         {refineDirty && <span className="ml-1 font-medium text-foreground">· modified</span>}
                     </button>
                     {refineOpen && (
