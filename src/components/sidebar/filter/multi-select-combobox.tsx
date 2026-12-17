@@ -161,7 +161,7 @@ const MultiSelectCombobox = ({
                                         key={value}
                                         value={searchValue(optionLabel, value)}
                                         onSelect={() => handleSelect(value)}
-                                        className="text-xs"
+                                        className={cn('text-xs', counts?.[value] === 0 && 'opacity-60')}
                                     >
                                         <Check className={cn(
                                             'mr-2 h-3 w-3',

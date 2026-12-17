@@ -2,9 +2,10 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RelatedDataMap, EMPTY_RELATED_DATA_MAP } from "@/hooks/use-bulk-related-table";
 import { Feature, Geometry, GeoJsonProperties } from "geojson";
-import { ChevronDown, ChevronRight, ExternalLink, Info } from "lucide-react";
+import { ChevronDown, ChevronRight, ExternalLink, Info, LineChart } from "lucide-react";
 import { RelatedDataTable } from "@/components/maps/popups/related-data-table";
 import { DocumentsPanel } from "@/components/maps/popups/documents-panel";
+import { OutlineCard } from "@/components/maps/popups/outline-card";
 import { listedDocumentRows } from "@/lib/documents/classify";
 import { isSafeHref } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -238,7 +239,7 @@ export function buildAccordionEntries(
     })
 }
 
-function CollapsibleSection({ label, count, children }: { label: string; count?: number; children: ReactNode }) {
+function CollapsibleSection({ label, count, icon, children }: { label: string; count?: number; icon?: ReactNode; children: ReactNode }) {
     const [isOpen, setIsOpen] = useState(false);
     const contentId = useId();
     return (
@@ -247,11 +248,12 @@ function CollapsibleSection({ label, count, children }: { label: string; count?:
                 onClick={() => setIsOpen(o => !o)}
                 aria-expanded={isOpen}
                 aria-controls={contentId}
-                className="flex items-center gap-1 font-bold text-foreground hover:text-foreground/80 hover:bg-muted/50 rounded-md px-1 -ml-1 transition-colors w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex items-center gap-1.5 font-bold text-foreground hover:text-foreground/80 hover:bg-muted/50 rounded-md p-1 -ml-1 transition-colors w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
                 {isOpen
                     ? <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                     : <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
+                {icon && <span className="inline-flex shrink-0 items-center">{icon}</span>}
                 <span className="underline">{label}</span>
                 {count !== undefined && (
                     <span
@@ -306,7 +308,7 @@ function PopupTable({ headers, rows }: { headers?: ReactNode[]; rows: ReactNode[
 
 // --- Main Component ---
 const PopupContentDisplayInner = ({ feature, layout, layer, bulkRelatedData, relatedLoading }: PopupContentDisplayProps) => {
-    const { relatedTables, relatedTablesPosition, popupFields, linkFields, imageFields, colorCodingMap, colorCodingMode, rasterSource, popupFooterLink } = layer;
+    const { relatedTables, relatedTablesPosition, galleryPosition, popupFields, linkFields, imageFields, colorCodingMap, colorCodingMode, rasterSource, popupFooterLink } = layer;
 
     // Convert bulk data to the format expected by getRelatedTableValues
     const data = useMemo((): ProcessedRelatedData[][] => {
@@ -460,33 +462,37 @@ const PopupContentDisplayInner = ({ feature, layout, layer, bulkRelatedData, rel
 
     // Handle Related Tables
     (relatedTables || []).forEach((table, tableIndex) => {
-        const groupedValues = getRelatedTableValues(tableIndex, data, relatedTables, properties);
+        if (table.displayAs === 'gallery') return;
+        const isCustomSection = table.displayAs === 'chart' || Boolean(table.customRender);
+        const groupedValues = isCustomSection ? [] : getRelatedTableValues(tableIndex, data, relatedTables, properties);
         const flatValues = groupedValues.flat();
 
         // Skip rendering if no real data (only "No data available" placeholder).
-        const hasRealData = flatValues.some(v => v.value !== "No data available");
-        if (!hasRealData) {
-            // While the bulk related fetch is in flight, show a labeled skeleton in place of the
-            // table so the popup signals "loading" instead of the section silently popping in.
-            if (relatedLoading) {
-                const loadingLabel = String(properties[table.fieldLabel] || table.fieldLabel);
-                const relatedIndex = (relatedTablesPosition === 'above' ? -1000 : 1000) + tableIndex;
-                contentItems.push({
-                    content: (
-                        <div key={`related-loading-${table.fieldLabel}-${tableIndex}`} className="flex flex-col gap-1.5">
-                            <p className="font-bold underline text-foreground">{loadingLabel}</p>
-                            <div className="space-y-1.5 py-1">
-                                <Skeleton className="h-4 w-full" />
-                                <Skeleton className="h-4 w-5/6" />
-                                <Skeleton className="h-4 w-2/3" />
+        if (!isCustomSection) {
+            const hasRealData = flatValues.some(v => v.value !== "No data available");
+            if (!hasRealData) {
+                // While the bulk related fetch is in flight, show a labeled skeleton in place of the
+                // table so the popup signals "loading" instead of the section silently popping in.
+                if (relatedLoading) {
+                    const loadingLabel = String(properties[table.fieldLabel] || table.fieldLabel);
+                    const relatedIndex = (relatedTablesPosition === 'above' ? -1000 : 1000) + tableIndex;
+                    contentItems.push({
+                        content: (
+                            <div key={`related-loading-${table.fieldLabel}-${tableIndex}`} className="flex flex-col gap-1.5">
+                                <p className="font-bold underline text-foreground">{loadingLabel}</p>
+                                <div className="space-y-1.5 py-1">
+                                    <Skeleton className="h-4 w-full" />
+                                    <Skeleton className="h-4 w-5/6" />
+                                    <Skeleton className="h-4 w-2/3" />
+                                </div>
                             </div>
-                        </div>
-                    ),
-                    isLongContent: true,
-                    originalIndex: relatedIndex,
-                });
+                        ),
+                        isLongContent: true,
+                        originalIndex: relatedIndex,
+                    });
+                }
+                return;
             }
-            return;
         }
 
         // Use explicit displayAs config (defaults to 'list')
@@ -504,7 +510,15 @@ const PopupContentDisplayInner = ({ feature, layout, layer, bulkRelatedData, rel
 
         let innerContent: JSX.Element;
 
-        if (table.displayAs === 'accordion') {
+        if (table.displayAs === 'chart' || table.customRender) {
+            innerContent = (
+                <div>
+                    {table.customRender
+                        ? table.customRender({ feature, properties })
+                        : null}
+                </div>
+            );
+        } else if (table.displayAs === 'accordion') {
             const docs = buildAccordionEntries(table, (data[tableIndex] ?? []) as Record<string, unknown>[]);
             innerContent = (
                 <Accordion type="multiple" className="space-y-1">
@@ -524,6 +538,23 @@ const PopupContentDisplayInner = ({ feature, layout, layer, bulkRelatedData, rel
         } else if (table.displayAs === 'documents') {
             innerContent = (
                 <DocumentsPanel table={table} rows={documentRows!} />
+            );
+        } else if (table.displayAs === 'outline') {
+            const outlineRows = (data[tableIndex] ?? []) as Record<string, unknown>[];
+            innerContent = (
+                <div className="space-y-3">
+                    {outlineRows.map((r, i) => (
+                        <OutlineCard
+                            key={i}
+                            recordIndex={i}
+                            totalRecords={outlineRows.length}
+                            row={r}
+                            allRows={outlineRows}
+                            displayFields={table.displayFields}
+                            className="bg-muted/20 shadow-none"
+                        />
+                    ))}
+                </div>
             );
         } else if (useTableFormat) {
             // Sortable: raw rows + column defs (TanStack) so sorting is numeric/
@@ -553,8 +584,21 @@ const PopupContentDisplayInner = ({ feature, layout, layer, bulkRelatedData, rel
             );
         }
 
+        const tableIcon = table.icon === 'chart'
+            ? <LineChart aria-hidden="true" className="h-3.5 w-3.5 text-primary shrink-0" />
+            : (table.icon ?? (table.displayAs === 'chart' ? <LineChart aria-hidden="true" className="h-3.5 w-3.5 text-primary shrink-0" /> : undefined));
+
+        const sectionCount = isCustomSection
+            ? undefined
+            : (documentRows ? documentRows.length : groupedValues.length);
+
         const relatedContent = collapsible ? (
-            <CollapsibleSection key={`related-${table.fieldLabel}-${tableIndex}`} label={sectionLabel} count={documentRows ? documentRows.length : groupedValues.length}>
+            <CollapsibleSection
+                key={`related-${table.fieldLabel}-${tableIndex}`}
+                label={sectionLabel}
+                count={sectionCount}
+                icon={tableIcon}
+            >
                 {innerContent}
             </CollapsibleSection>
         ) : (
@@ -564,7 +608,7 @@ const PopupContentDisplayInner = ({ feature, layout, layer, bulkRelatedData, rel
         );
 
         const totalWords = flatValues.map(v => String(v.value)).join(" ").split(/\s+/).length;
-        const isLongContent = useTableFormat || table.displayAs === 'accordion' || table.displayAs === 'documents' || totalWords > 20 || flatValues.length > 3;
+        const isLongContent = isCustomSection || useTableFormat || table.displayAs === 'accordion' || table.displayAs === 'documents' || table.displayAs === 'outline' || totalWords > 20 || flatValues.length > 3;
         // 'above' sorts related tables before the feature fields (which start at 0); 'below' (default) after them.
         const relatedIndex = (relatedTablesPosition === 'above' ? -1000 : 1000) + tableIndex;
         contentItems.push({ content: relatedContent, isLongContent, originalIndex: relatedIndex });
@@ -638,12 +682,16 @@ const PopupContentDisplayInner = ({ feature, layout, layer, bulkRelatedData, rel
     const regularCount = orderedItems.filter(item => !item.isLongContent).length;
     const useGridLayout = layout === "grid" || regularCount > 5;
 
-    const galleryId = properties?.id ?? properties?.pk ?? properties?.ogc_fid ?? feature?.id ?? 'photos'
+    const galleryId = properties?.sitecode ?? properties?.id ?? properties?.pk ?? properties?.ogc_fid ?? feature?.id ?? 'photos'
     const galleryDownloadName = `${sanitizeFilename(`${layer.layerTitle ?? 'feature'}-${galleryId}`)}-photos.zip`
+    const galleryElement = galleryImages.length > 0 ? (
+        <PopupImageGallery images={galleryImages} downloadName={galleryDownloadName} />
+    ) : null;
+    const showGalleryAbove = galleryPosition === 'above';
 
     return (
         <div className="space-y-2">
-            {galleryImages.length > 0 && <PopupImageGallery images={galleryImages} downloadName={galleryDownloadName} />}
+            {showGalleryAbove && galleryElement}
             <div className={useGridLayout ? "grid grid-cols-2 gap-2" : "space-y-2"}>
                 {orderedItems.map((item, idx) =>
                     useGridLayout && item.isLongContent ? (
@@ -653,6 +701,7 @@ const PopupContentDisplayInner = ({ feature, layout, layer, bulkRelatedData, rel
                     )
                 )}
             </div>
+            {!showGalleryAbove && galleryElement}
         </div>
     );
 };

@@ -1,6 +1,5 @@
 import { useState, useCallback } from 'react'
 import type { ClickedFeature, HighlightFeature } from '@/components/maps/types'
-import type { PopupSheetRef } from '@/components/maps/popups/popup-sheet'
 import type { ViewMode } from '@/hooks/use-map-url-sync'
 
 interface FeatureRef {
@@ -14,18 +13,20 @@ interface UseFeatureSelectionOptions {
   setSelectedFeatureRefs: (refs: FeatureRef[]) => void
   setClickBufferBounds: (bounds: { sw: [number, number]; ne: [number, number] } | null) => void
   setFeatureBbox: (bbox: { sw: [number, number]; ne: [number, number] } | null) => void
-  popupSheetRef: React.RefObject<PopupSheetRef | null>
+  /** Shows the results: the desktop popup panel, or the phone sheet's Results. */
+  openResults: () => void
   onHighlightChange?: (features: HighlightFeature[]) => void
 }
 
 // Helper to convert ClickedFeatures to HighlightFeatures
-function toHighlightFeatures(features: ClickedFeature[]): HighlightFeature[] {
+export function toHighlightFeatures(features: ClickedFeature[]): HighlightFeature[] {
   return features
     .filter(f => f.geometry)
     .map(f => ({
       id: f.id as string | number,
       geometry: f.geometry!,
-      properties: f.properties || {}
+      properties: f.properties || {},
+      layerTitle: f.layerTitle,
     }))
 }
 
@@ -45,7 +46,7 @@ export function useFeatureSelection({
   setSelectedFeatureRefs,
   setClickBufferBounds,
   setFeatureBbox,
-  popupSheetRef,
+  openResults,
   onHighlightChange,
 }: UseFeatureSelectionOptions) {
   // Note: _selectedFeatureRefs available for future URL restoration highlighting if needed
@@ -77,7 +78,7 @@ export function useFeatureSelection({
   }, [setSelectedFeatureRefs, setFeatureBbox, onHighlightChange])
 
   // Handle feature click
-  const handleFeatureClick = useCallback((features: ClickedFeature[], options?: { additive?: boolean }) => {
+  const handleFeatureClick = useCallback((features: ClickedFeature[], options?: { additive?: boolean; highlightAll?: boolean }) => {
     // Clear highlights when clearing selection (non-additive with no features)
     if (!options?.additive && features.length === 0) {
       onHighlightChange?.([])
@@ -109,10 +110,11 @@ export function useFeatureSelection({
 
       // Only update highlights when selection actually changed
       if (selectionChanged && newSelection.length > 0) {
-        if (options?.additive) {
-          onHighlightChange?.(toHighlightFeatures(newSelection))
+        if (options?.additive || options?.highlightAll) {
+          // Every result already draws as the faint results tier; a card click picks one
+          onHighlightChange?.([])
         } else {
-          // Highlight first feature with geometry
+          // A click highlights the feature under the cursor, the first with geometry
           const firstWithGeometry = newSelection.find(f => f.geometry)
           onHighlightChange?.(firstWithGeometry ? toHighlightFeatures([firstWithGeometry]) : [])
         }
@@ -122,9 +124,9 @@ export function useFeatureSelection({
     })
 
     if (features.length > 0 && viewMode === 'map') {
-      requestAnimationFrame(() => popupSheetRef.current?.open())
+      requestAnimationFrame(() => openResults())
     }
-  }, [viewMode, popupSheetRef, onHighlightChange])
+  }, [viewMode, openResults, onHighlightChange])
 
   // Clear all selections
   const clearAllSelections = useCallback(() => {

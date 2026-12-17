@@ -26,19 +26,19 @@ export function ReportLayout({
 
             <Layout.Body className="overflow-y-auto">
                 {/* Hero Section */}
-                <div className="bg-gradient-to-br from-primary/10 to-primary/5 border-b">
+                <div className="bg-gradient-to-br from-primary/10 to-primary/5 border-b print:hidden">
                     {hero}
                 </div>
 
                 {/* Tabs/Section Selectors */}
                 {tabs && (
-                    <div className="sticky top-0 z-20 bg-background border-b pt-1">
+                    <div className="sticky top-0 z-20 bg-background border-b pt-1 print:hidden">
                         {tabs}
                     </div>
                 )}
 
                 {/* Banner Section */}
-                <div className='flex justify-center m-2'>
+                <div className='flex justify-center m-2 print:hidden'>
                     {banner}
                 </div>
 

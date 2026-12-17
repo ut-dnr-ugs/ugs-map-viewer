@@ -1,8 +1,10 @@
 import { Accordion, AccordionContent, AccordionItem } from '@/components/ui/accordion';
-import { BivariateLegend } from '@/components/maps/bivariate-legend';
+import { BivariateLegend, parseStacBivariateLegend } from '@/components/maps/bivariate-legend';
 import useLegendPreview, { type PreviewItem } from '@/hooks/use-legend-preview';
 import { useArcGisLegend } from '@/hooks/use-arcgis-legend';
 import { mountDomNode } from '@/lib/legend/mount-dom-node';
+import { LEGEND_ROW_CLASS, LEGEND_SWATCH_SLOT_CLASS } from '@/lib/legend/legend-layout';
+import type { PMTilesRender } from '@/lib/types/mapping-types';
 
 interface LegendAccordionProps {
     url: string;
@@ -10,8 +12,11 @@ interface LegendAccordionProps {
     layerName?: string | null;
     customLegend?: React.ReactNode;
     bivariateLegend?: { xLabel: string; yLabel: string };
+    pmtilesLegend?: PMTilesRender['legend'];
     arcgisUrl?: string;
     legendUnit?: string;
+    /** Optional SLD style name appended to GetLegendGraphic so the legend matches what the map renders. */
+    styleName?: string;
 }
 
 function LegendItem({ item }: { item: PreviewItem }) {
@@ -24,9 +29,9 @@ function LegendItem({ item }: { item: PreviewItem }) {
     }
 
     return (
-        <div className="flex items-center space-x-2 py-1">
+        <div className={LEGEND_ROW_CLASS}>
             <span
-                className="flex items-center justify-center w-8 min-w-8"
+                className={LEGEND_SWATCH_SLOT_CLASS}
                 aria-hidden
                 ref={mountDomNode(html)}
             />
@@ -35,23 +40,18 @@ function LegendItem({ item }: { item: PreviewItem }) {
     );
 }
 
-const LegendAccordion = ({ url, isOpen, layerName, customLegend, bivariateLegend, arcgisUrl, legendUnit }: LegendAccordionProps) => {
+const LegendAccordion = ({ url, isOpen, layerName, customLegend, bivariateLegend, pmtilesLegend, arcgisUrl, legendUnit, styleName }: LegendAccordionProps) => {
     const skipFetch = !!customLegend || !!bivariateLegend || !!arcgisUrl;
-    const { preview, isLoading, error } = useLegendPreview(url, layerName ?? undefined, skipFetch, legendUnit);
+    const { preview, isLoading, error } = useLegendPreview(url, layerName ?? undefined, skipFetch, legendUnit, styleName);
     const { data: arcgisLegendItems, isLoading: arcgisLoading, error: arcgisError } = useArcGisLegend(arcgisUrl);
     // Use empty string instead of undefined to keep accordion controlled
     const accordionValue = isOpen ? "legend-accordion" : "";
 
+    const bivariateGrid = bivariateLegend && pmtilesLegend?.length ? parseStacBivariateLegend(pmtilesLegend) : null;
+
     const renderContent = () => {
-        if (bivariateLegend && url && layerName) {
-            return (
-                <BivariateLegend
-                    wmsUrl={url}
-                    layerName={layerName}
-                    xLabel={bivariateLegend.xLabel}
-                    yLabel={bivariateLegend.yLabel}
-                />
-            );
+        if (bivariateLegend && bivariateGrid) {
+            return <BivariateLegend grid={bivariateGrid} xLabel={bivariateLegend.xLabel} yLabel={bivariateLegend.yLabel} />;
         }
 
         if (customLegend) return customLegend;
@@ -62,18 +62,20 @@ const LegendAccordion = ({ url, isOpen, layerName, customLegend, bivariateLegend
                     {arcgisLoading && <div>Loading legend...</div>}
                     {arcgisError && <div>Error loading legend: {arcgisError.message}</div>}
                     {arcgisLegendItems?.map((item, index) => (
-                        <div key={index} className="flex items-center space-x-2 py-1">
+                        <div key={index} className={LEGEND_ROW_CLASS}>
                             {/* Server-rendered swatches are transparent wherever the symbol has no
                                 fill (a border-only class like "Private" is all transparency), so they
                                 get the same map-toned backing as the SVG symbols. */}
-                            <img
-                                src={`data:${item.contentType};base64,${item.imageData}`}
-                                width={item.width}
-                                height={item.height}
-                                alt=""
-                                className="legend-swatch min-w-5 rounded-[2px]"
-                            />
-                            <span className="text-sm">{item.label}</span>
+                            <span className={LEGEND_SWATCH_SLOT_CLASS}>
+                                <img
+                                    src={`data:${item.contentType};base64,${item.imageData}`}
+                                    width={item.width}
+                                    height={item.height}
+                                    alt=""
+                                    className="legend-swatch min-w-5 rounded-[2px]"
+                                />
+                            </span>
+                            <span>{item.label}</span>
                         </div>
                     ))}
                 </>

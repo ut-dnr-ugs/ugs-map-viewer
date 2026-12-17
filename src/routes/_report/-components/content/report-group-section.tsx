@@ -82,9 +82,10 @@ interface ReportGroupSectionProps {
 export function ReportGroupSection({ group, polygon }: ReportGroupSectionProps) {
     const groupIntroText = getGroupIntroText(group.name) || ''
     const parsed = parseHazardIntro(groupIntroText)
+    const hasFoundLayers = group.layers.some(l => l.found)
 
     return (
-        <section className="space-y-8 page-break-before">
+        <section className={`space-y-8 ${hasFoundLayers ? 'page-break-before' : ''}`}>
             {/* Group Header */}
             <div className="space-y-4">
                 <h2 className="group text-3xl font-bold border-b-2 pb-2">

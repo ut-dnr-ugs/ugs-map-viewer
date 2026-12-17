@@ -21,13 +21,29 @@ export const initDuckDB = async (): Promise<duckdb.AsyncDuckDB> => {
         const workerUrl = URL.createObjectURL(
             new Blob([`importScripts("${bundle.mainWorker}");`], { type: 'text/javascript' }),
         );
-        const worker = new Worker(workerUrl);
-        const db = new duckdb.AsyncDuckDB(new duckdb.ConsoleLogger(), worker);
-        await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
-        URL.revokeObjectURL(workerUrl);
-        dbInstance = db;
-        return db;
+        let worker: Worker | undefined;
+        try {
+            worker = new Worker(workerUrl);
+            const db = new duckdb.AsyncDuckDB(new duckdb.ConsoleLogger(), worker);
+            await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
+            // Without open() the worker downloads whole files on every read (363 MB for one
+            // gw_reading lookup). Range-only: a server without range support fails instead.
+            await db.open({
+                filesystem: { reliableHeadRequests: true, allowFullHTTPReads: false, forceFullHTTPReads: false },
+            });
+            dbInstance = db;
+            return db;
+        } catch (e) {
+            worker?.terminate();
+            throw e;
+        } finally {
+            URL.revokeObjectURL(workerUrl);
+        }
     })();
+    // A failed init must not stick, or DuckDB stays broken until reload. The identity check
+    // stops a stale failure from clearing a newer retry.
+    const pending = dbPromise;
+    pending.catch(() => { if (dbPromise === pending) dbPromise = null; });
 
     return dbPromise;
 };
@@ -256,8 +272,8 @@ export const queryParquetDistinctValues = async (
  * its row (count 0) instead of vanishing. `splitCommaDelimited` counts each comma-separated token.
  */
 export const queryParquetFieldOptions = async (
-    { url, field, predicates = [], splitCommaDelimited = false }:
-        { url: string; field: string; predicates?: string[]; splitCommaDelimited?: boolean },
+    { url, field, predicates = [], splitCommaDelimited = false, sortBy = 'count' }:
+        { url: string; field: string; predicates?: string[]; splitCommaDelimited?: boolean; sortBy?: 'count' | 'alphabetical' },
 ): Promise<{ options: string[]; counts: Record<string, number>; totals: Record<string, number> }> => {
     const col = quoteIdent(field);
     const where = `${col} IS NOT NULL AND CAST(${col} AS VARCHAR) <> ''`;
@@ -271,11 +287,13 @@ export const queryParquetFieldOptions = async (
 
     const from = await materializedAttributes({ url });
 
+    const orderBy = sortBy === 'alphabetical' ? 'LOWER(v) ASC' : 'n DESC, v ASC';
+
     return withConnection(async (conn) => {
         const result = await conn.query(`
             SELECT v, COUNT(*) FILTER (WHERE "keep") AS n, COUNT(*) AS t FROM (
                 SELECT ${value} AS v, ${keep} AS "keep" FROM ${from} WHERE ${where}
-            ) WHERE v <> '' GROUP BY v ORDER BY n DESC, v ASC
+            ) WHERE v <> '' GROUP BY v ORDER BY ${orderBy}
         `);
         const options: string[] = [];
         const counts: Record<string, number> = {};

@@ -120,6 +120,19 @@
   }
 
   /* Layout */
+  [data-layout="layout"],
+  [data-layout="body"] {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
+  [data-layout="header"],
+  [data-layout="footer"] {
+    display: none !important;
+  }
+
   main {
     width: 100% !important;
     max-width: 100% !important;
@@ -134,6 +147,24 @@
   h4 { font-size: 11pt !important; }
 
   /* Page Breaks */
+  #cover,
+  #summary {
+    page-break-after: always !important;
+    break-after: page !important;
+  }
+
+  /* Ensure cover page content fits on Page 1 across all print viewports */
+  #cover .print-map-container {
+    max-height: 260px !important;
+  }
+
+  #cover .print-map-image {
+    max-height: 220px !important;
+    object-fit: contain !important;
+    width: auto !important;
+    margin: 0 auto !important;
+  }
+
   .page-break-before {
     page-break-before: always !important;
     break-before: page !important;
@@ -199,5 +230,49 @@
   table th,
   table td {
     font-size: 9pt !important;
+    padding: 4px 8px !important;
+  }
+
+  tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  /* Compact layout spacing for print so overview sections fit on single pages.
+     [data-report] sits on the react-to-print root, so match it as well as its descendants. */
+  [data-report].space-y-12 > :not([hidden]) ~ :not([hidden]),
+  [data-report] .space-y-12 > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 1rem !important;
+  }
+  [data-report].space-y-8 > :not([hidden]) ~ :not([hidden]),
+  [data-report] .space-y-8 > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 0.75rem !important;
+  }
+  [data-report].space-y-6 > :not([hidden]) ~ :not([hidden]),
+  [data-report] .space-y-6 > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 0.5rem !important;
+  }
+  [data-report].space-y-4 > :not([hidden]) ~ :not([hidden]),
+  [data-report] .space-y-4 > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 0.35rem !important;
+  }
+
+  /* Compact card padding in print */
+  [data-report] .p-4 {
+    padding: 0.5rem !important;
+  }
+
+  /* Prevent banner and callout fragmentation */
+  [role="alert"],
+  .banner-container,
+  [class*="Banner"],
+  .report-card {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  p {
+    orphans: 3;
+    widows: 3;
   }
 }

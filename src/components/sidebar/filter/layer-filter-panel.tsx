@@ -1,4 +1,6 @@
 import { useCallback, useId, useState } from 'react';
+import { LegendSwatch } from '@/components/maps/legend-swatch-grid';
+import { LEGEND_ROW_CLASS } from '@/lib/legend/legend-layout';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DualRangeSlider } from '@/components/ui/dual-range-slider';
@@ -39,6 +41,7 @@ function MultiSelectGrid({ schema, state, field, onChange }: FieldProps<Extract<
     const v = state[field.field];
     const selected = v && (v.kind === 'multiSelect' || v.kind === 'containsAny') ? v.values : [];
     const filtered = field.optionLabelFilter ? options.filter(field.optionLabelFilter) : options;
+    const displayOptions = filtered;
 
     const optionIdPrefix = useId();
 
@@ -54,21 +57,15 @@ function MultiSelectGrid({ schema, state, field, onChange }: FieldProps<Extract<
         <div>
             <Label className="text-sm font-medium text-muted-foreground mb-2 block">{field.label}</Label>
             <div className="grid grid-cols-2 gap-2">
-                {filtered.map(label => (
-                    <div key={label} className="flex items-center space-x-2">
+                {displayOptions.map(label => (
+                    <div key={label} className={LEGEND_ROW_CLASS}>
                         <Checkbox
                             id={`${optionIdPrefix}-${optionId(label)}`}
                             checked={selected.includes(label)}
                             onCheckedChange={checked => toggle(label, checked === true)}
                         />
                         {field.optionSwatches?.[label] && (
-                            <span
-                                className="inline-block w-3 h-3 rounded-full shrink-0 border"
-                                style={{
-                                    backgroundColor: field.optionSwatches[label],
-                                    borderColor: field.optionStrokes?.[label] ?? 'rgba(0,0,0,0.3)',
-                                }}
-                            />
+                            <LegendSwatch color={field.optionSwatches[label]} stroke={field.optionStrokes?.[label]} />
                         )}
                         <Label htmlFor={`${optionIdPrefix}-${optionId(label)}`} className="text-sm cursor-pointer">
                             {label}
@@ -91,7 +88,8 @@ function MultiSelectComboboxField({ schema, state, field, onChange }: FieldProps
         splitCommaDelimited: field.kind === 'containsAny',
     });
     const rawOptions = data?.options ?? [];
-    const options = field.optionLabelFilter ? rawOptions.filter(field.optionLabelFilter) : rawOptions;
+    const filtered = field.optionLabelFilter ? rawOptions.filter(field.optionLabelFilter) : rawOptions;
+    const options = filtered;
     const counts = data?.counts ?? {};
     const value = state[field.field];
     const selected = value && (value.kind === 'multiSelect' || value.kind === 'containsAny') ? value.values : [];

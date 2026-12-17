@@ -310,7 +310,7 @@ export function HazardsReport({ polygon, testAllHazards = false }: HazardsReport
                 }
                 footer={<ReportFooter />}
             >
-                <div ref={printRef} className="report-content space-y-6 md:space-y-12 max-w-7xl mx-auto">
+                <div ref={printRef} data-report className="report-content space-y-6 md:space-y-12 max-w-7xl mx-auto">
                     {/* Print-only header */}
                     <div className="hidden print:block mb-8">
                         <div className="flex items-center justify-between border-b-2 border-secondary pb-4">
