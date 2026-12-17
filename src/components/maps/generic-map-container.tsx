@@ -36,8 +36,9 @@ import { rasterQueries, usePopupData } from '@/hooks/use-popup-data'
 import { getBboxCenter } from '@/lib/map/conversion-utils'
 import type { LayerProps, WMSLayerProps, COGLayerProps, PMTilesLayerProps } from '@/lib/types/mapping-types'
 import { parseStacBivariateLegend } from '@/components/maps/bivariate-legend'
-import { activeRenderOf, fetchStyleFragment } from '@/components/maps/pmtiles-layer-source'
+import { activeRenderOf, fetchSpriteIconUrls, fetchStyleFragment } from '@/components/maps/pmtiles-layer-source'
 import { swatchShapeOf, swatchSvgHtml, type SwatchShape } from '@/lib/legend/swatch-shape'
+import { entryIcon, legendHasIcons } from '@/lib/legend/legend-lookups'
 import { createSVGSymbol } from '@/lib/legend/symbol-generator'
 import { parseRasterColormapEntries } from '@/lib/legend/wms-raster-colormap'
 import { createRasterSymbol } from '@/lib/legend/symbolizers/raster'
@@ -159,15 +160,28 @@ export async function fetchLegendDataForVisibleLayers(
         console.warn(`Failed to fetch style fragment for ${layerTitle}:`, e)
       }
     }
+    const hasIcons = legendHasIcons(render.legend)
+    let spriteIcons: Record<string, string> | undefined
+    if (hasIcons && render.sprite) {
+      try {
+        spriteIcons = await fetchSpriteIconUrls(render.sprite)
+      } catch (e) {
+        console.warn(`Failed to fetch sprite icons for ${layerTitle}:`, e)
+      }
+    }
     results.push({
       layerTitle,
-      symbols: render.legend.map(entry => ({
-        label: entry.label,
-        svgHtml: swatchSvgHtml(entry.shape ?? fallbackShape, entry.color, entry.stroke, {
-          lineStyle: entry.lineStyle,
-          teeth: entry.teeth,
-        }),
-      })),
+      symbols: render.legend.map(entry => {
+        const icon = entryIcon(entry)
+        return {
+          label: entry.label,
+          svgHtml: swatchSvgHtml(entry.shape ?? fallbackShape, entry.color, entry.stroke, {
+            lineStyle: entry.lineStyle,
+            teeth: entry.teeth,
+            iconUrl: icon ? spriteIcons?.[icon] : undefined,
+          }),
+        }
+      }),
     })
   }
 

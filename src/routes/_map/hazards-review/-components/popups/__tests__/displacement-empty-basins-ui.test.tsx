@@ -3,13 +3,18 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { queryKeys } from '@/lib/query-keys'
 import { parseRuleFilter, type SldBin } from '../displacement-sld-legend'
 import { DisplacementFilterProvider } from '../displacement-filter-context'
 import { renderDisplacementLayerFilters } from '../displacement-layer-filters'
 import { DisplacementLayerCharts } from '../displacement-layer-charts'
 import { DisplacementRateStats } from '../displacement-rate-stats'
-import type { DisplacementFeature, DisplacementProps } from '../use-displacement-queries'
+import {
+    displacementFeaturesQueryOptions,
+    displacementLatestYearsQueryOptions,
+    displacementSldBinsQueryOptions,
+    type DisplacementFeature,
+    type DisplacementProps,
+} from '../use-displacement-queries'
 import type { DisplacementType } from '../displacement-layers'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -104,14 +109,21 @@ function createSeededClient() {
     const client = new QueryClient({
         defaultOptions: { queries: { retry: false, staleTime: Infinity } },
     })
-    client.setQueryData(queryKeys.hazards.displacementFeatures(), SAMPLE_FEATURES)
-    client.setQueryData(queryKeys.hazards.displacementLatestYears(), {
+    const wfsSource = { kind: 'wfs' } as const
+    client.setQueryData(displacementFeaturesQueryOptions(wfsSource).queryKey, SAMPLE_FEATURES)
+    client.setQueryData(displacementLatestYearsQueryOptions().queryKey, {
         'Cumulative': '2024',
         'Yearly': '2024',
         'Vertical Displacement Rate': '2024',
     })
-    client.setQueryData(queryKeys.hazards.displacementSldBins('hazards_displacement_insar_cumulative'), CUMULATIVE_BINS)
-    client.setQueryData(queryKeys.hazards.displacementSldBins('hazards_displacement_insar_velocity'), RATE_BINS)
+    client.setQueryData(
+        displacementSldBinsQueryOptions('hazards_displacement_insar_cumulative', wfsSource, client).queryKey,
+        CUMULATIVE_BINS,
+    )
+    client.setQueryData(
+        displacementSldBinsQueryOptions('hazards_displacement_insar_velocity', wfsSource, client).queryKey,
+        RATE_BINS,
+    )
     return client
 }
 

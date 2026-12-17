@@ -109,7 +109,7 @@ export interface StacLayerAppConfig {
 }
 
 /** PMTiles asset is required to render; fall back across a couple of common keys. */
-function pmtilesHref(item: StacItem): string | undefined {
+export function pmtilesHref(item: StacItem): string | undefined {
     return item.assets?.pmtiles?.href
         ?? Object.values(item.assets ?? {}).find(a => a.type === 'application/vnd.pmtiles')?.href;
 }
@@ -228,6 +228,9 @@ export function resolveStacPMTilesLayer(item: StacItem, app: StacLayerAppConfig)
         type: 'pmtiles',
         title: app.title,
         pmtilesUrl,
+        // Carry the item id through: consumers key off it (e.g. per-layer panel plug-ins), and the
+        // resolved-from item is authoritative over whatever the app config guessed.
+        stacItemId: item.id,
         // PMTiles vector source-layer is named after the STAC item id (warehouse
         // convention), NOT `ugs:layer` (which is the DB view, e.g. `*_current`).
         sourceLayer: item.id,
@@ -344,6 +347,7 @@ function mergeStacIntoLayer(layer: PMTilesLayerProps, item: StacItem): PMTilesLa
     return {
         ...layer,
         pmtilesUrl,
+        stacItemId: item.id,
         sourceLayer: pmtilesSourceLayer(item),
         renders,
         defaultRenderId: layer.defaultRenderId ?? renders?.[0]?.id,
