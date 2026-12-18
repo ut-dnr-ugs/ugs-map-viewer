@@ -3,101 +3,16 @@ import { useSearch } from '@tanstack/react-router'
 import GenericMapContainer from '@/components/maps/generic-map-container'
 import { MapShell } from '@/components/maps/map-shell'
 import { useLayerUrl } from '@/context/layer-url-provider'
-import { sectionsTitle, wellWithTopsWMSTitle, seamlessGeolunitsWMSTitle, metalMiningDistrictsTitle } from './-data/layers/layers'
 import { ucrcWellsWMSTitle } from '@/routes/_map/-shared/layers/ucrc-wells'
 import { useMapContextState } from '@/hooks/use-map-context-state'
 import { MapContext } from '@/context/map-context'
 import { TourAutoStart } from '@/components/tour-auto-start'
-import { SearchCombobox, SearchSourceConfig, defaultMasqueradeConfig, handleCollectionSelect, handleSearchSelect, type SearchComboboxHandle } from '@/components/sidebar/filter/search-combobox'
-import { PROD_POSTGREST_URL, parquetUrl } from '@/lib/constants'
+import { SearchCombobox, handleCollectionSelect, handleSearchSelect, type SearchComboboxHandle } from '@/components/sidebar/filter/search-combobox'
 import { ucrcFilterSchema } from '@/routes/_map/-shared/layers/ucrc-schema'
 import { toMaplibreFilter } from '@/lib/filter/generators'
 import { fromCql } from '@/lib/filter/parse'
 import type { ExpressionSpecification } from 'maplibre-gl'
-
-// Layer filter mapping (URL filter key -> WMS layer title)
-const CCS_FILTER_MAPPING: Record<string, string> = {
-  [wellWithTopsWMSTitle]: wellWithTopsWMSTitle,
-  [ucrcWellsWMSTitle]: ucrcWellsWMSTitle,
-}
-
-const searchConfig: SearchSourceConfig[] = [
-  {
-    type: 'parquet',
-    parquetUrl: parquetUrl('enmin_ucrc_wells'),
-    sourceName: 'UCRC Collection',
-    layerName: ucrcWellsWMSTitle,
-    displayField: 'well_name',
-    secondaryDisplayField: 'uwi',
-    idField: 'uwi',
-    params: { targetFields: ['uwi', 'well_name'] },
-  },
-  defaultMasqueradeConfig,
-  {
-    type: 'parquet',
-    parquetUrl: parquetUrl('enmin_plss_sections'),
-    sourceName: 'Utah Township, Range & Section',
-    layerName: sectionsTitle,
-    displayField: 'label',
-    secondaryDisplayField: 'section',
-    idField: 'frstdivid',
-    params: {
-      targetFields: ['label', 'section'],
-    },
-  },
-  {
-    type: 'postgREST',
-    url: `${PROD_POSTGREST_URL}/wellswithtops_hascore`,
-    sourceName: 'Wells Database',
-    layerName: wellWithTopsWMSTitle,
-    displayField: 'api',
-    secondaryDisplayField: 'wellname',
-    params: {
-      targetFields: ['api', 'wellname'],
-      select: 'api,wellname,shape',
-    },
-    headers: {
-      'Accept-Profile': 'emp',
-      'Accept': 'application/geo+json',
-    },
-  },
-  {
-    type: 'postgREST',
-    url: `${PROD_POSTGREST_URL}/metalmineralapp_mining_districts`,
-    sourceName: 'Mining Districts',
-    layerName: metalMiningDistrictsTitle,
-    displayField: 'district',
-    secondaryDisplayField: 'commodity',
-    params: {
-      targetFields: ['commodity', 'district'],
-      select: 'commodity,district,type,shape',
-    },
-    headers: {
-      'Accept-Profile': 'emp',
-      'Accept': 'application/geo+json',
-    },
-  },
-  {
-    type: 'postgREST',
-    url: PROD_POSTGREST_URL,
-    functionName: "search_geologic_units",
-    searchTerm: "search_term",
-    functionParams: { search_scale: 'small' },
-    sourceName: 'Geologic Units',
-    layerName: seamlessGeolunitsWMSTitle,
-    displayField: "unit_label",
-    params: { select: 'unit_label,match_type' },
-    groupByField: 'match_type',
-    groupLabels: {
-      name: 'Name Matches',
-      symbol: 'Symbol Matches',
-      description: 'Description Matches',
-    },
-    headers: {
-      'Accept-Profile': 'mapping',
-    }
-  },
-]
+import { subsurfaceSearchConfig } from './-data/search-config'
 
 export default function Map() {
   const { updateLayerSelection } = useLayerUrl()
@@ -110,18 +25,6 @@ export default function Map() {
   const stylesFromUrl = searchParams.layer_styles ?? {}
   const vectorSymbologyFromUrl = searchParams.vector_symbology ?? {}
 
-  // Build CQL filters for layers
-  const layerFilters = useMemo(() => {
-    const filters: Record<string, string> = {}
-    for (const [filterKey, layerTitle] of Object.entries(CCS_FILTER_MAPPING)) {
-      const filterValue = filtersFromUrl[filterKey]
-      if (filterValue) {
-        filters[layerTitle] = filterValue
-      }
-    }
-    return filters
-  }, [filtersFromUrl])
-
   // Build style overrides for WMS layers
   const layerStyles = useMemo(() => {
     const styles: Record<string, string> = {}
@@ -131,7 +34,7 @@ export default function Map() {
     return styles
   }, [stylesFromUrl])
 
-  // Translate UCRC's stored CQL filter into a maplibre filter expression for the WFS vector layer
+  // Translate UCRC's stored CQL filter into a maplibre filter expression for the vector layer
   const vectorLayerFilters = useMemo(() => {
     const ucrcCql = filtersFromUrl[ucrcWellsWMSTitle]
     const result: Record<string, ExpressionSpecification> = {}
@@ -144,10 +47,6 @@ export default function Map() {
 
   // A filtered layer must be on screen (selection reveals its groups too).
   useEffect(() => {
-    for (const [filterKey, layerTitle] of Object.entries(CCS_FILTER_MAPPING)) {
-      if (filtersFromUrl[filterKey]) updateLayerSelection(layerTitle, true)
-    }
-    // UCRC filter is keyed by the layer title itself, not in CCS_FILTER_MAPPING.
     if (filtersFromUrl[ucrcWellsWMSTitle]) updateLayerSelection(ucrcWellsWMSTitle, true)
   }, [filtersFromUrl, updateLayerSelection])
 
@@ -161,7 +60,7 @@ export default function Map() {
         search={
           <SearchCombobox
             ref={searchRef}
-            config={searchConfig}
+            config={subsurfaceSearchConfig}
             defaultSourceName="UCRC Collection"
             onFeatureSelect={onFeatureSelect}
             onCollectionSelect={onCollectionSelect}
@@ -170,7 +69,6 @@ export default function Map() {
         }
       >
         <GenericMapContainer
-          layerFilters={layerFilters}
           layerStyles={layerStyles}
           vectorLayerFilters={vectorLayerFilters}
           vectorLayerSymbology={vectorSymbologyFromUrl}

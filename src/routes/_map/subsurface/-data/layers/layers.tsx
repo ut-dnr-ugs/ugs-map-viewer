@@ -1,25 +1,33 @@
 import { Link } from "@/components/ui/link";
-import { ENERGY_MINERALS_WORKSPACE, MAPPING_WORKSPACE, parquetUrl, PROD_GEOSERVER_URL, PROD_POSTGREST_URL } from "@/lib/constants";
+import { ENERGY_MINERALS_WORKSPACE, MAPPING_WORKSPACE, parquetUrl, PROD_GEOSERVER_URL } from "@/lib/constants";
 import { LayerProps, WMSLayerProps, PMTilesLayerProps } from "@/lib/types/mapping-types";
 import { formatNumeric } from "@/lib/utils";
 import { ucrcWellsConfig } from "@/routes/_map/-shared/layers/ucrc-wells";
 import { nonpetrolWellsConfig } from "@/routes/_map/-shared/layers/non-petroleum-wells";
 
+export const formatLasValue = (value: unknown): string => {
+    if (typeof value === 'string') return value.trim() !== '' ? value : 'No Data';
+    return value != null ? String(value) : 'No Data';
+};
 
-export const wellWithTopsLayerName = 'wellswithtops_hascore';
-export const wellWithTopsWMSTitle = 'Oil and Gas Wells';
-const wellWithTopsWMSConfig: WMSLayerProps = {
-    type: 'wms',
-    url: `${PROD_GEOSERVER_URL}/wms`,
-    title: wellWithTopsWMSTitle,
-    subtitle: 'Utah Division of Oil, Gas & Mining',
+// Oil and Gas Wells — STAC-driven: pmtilesUrl, sourceLayer, renders,
+// downloadParquetUrl, and related Parquet tables come from `enmin_ccs_wells_formation`.
+export const wellWithTopsLayerName = 'enmin_ccs_wells_formation';
+export const wellWithTopsTitle = 'Oil and Gas Wells';
+const wellWithTopsConfig: PMTilesLayerProps = {
+    type: 'pmtiles',
+    stacItemId: wellWithTopsLayerName,
+    pmtilesUrl: '',
+    sourceLayer: wellWithTopsLayerName,
+    title: wellWithTopsTitle,
+    formerTitles: ['Oil and Gas Wells (Source: Utah Division of Oil, Gas & Mining)'],
     visible: false,
-    crs: 'EPSG:26912',
+    opacity: 0.8,
     sourceAgency: 'Utah Division of Oil, Gas & Mining',
     sourceUrl: 'https://gis.utah.gov/products/sgid/energy/oil-gas-wells/',
     sublayers: [
         {
-            name: `${ENERGY_MINERALS_WORKSPACE}:${wellWithTopsLayerName}`,
+            name: wellWithTopsLayerName,
             popupEnabled: false,
             queryable: true,
             popupFields: {
@@ -34,14 +42,9 @@ const wellWithTopsWMSConfig: WMSLayerProps = {
             relatedTables: [
                 {
                     fieldLabel: 'Formation Tops',
+                    stacAsset: 'enmin_ccs_wells_formationdepths',
                     matchingField: 'api',
                     targetField: 'api',
-                    url: PROD_POSTGREST_URL + '/view_wellswithtops_hascore',
-                    headers: {
-                        "Accept-Profile": 'emp',
-                        "Accept": "application/json",
-                        "Cache-Control": "no-cache",
-                    },
                     displayFields: [
                         { field: 'formation_alias', label: 'Formation Name' },
                         { field: 'formation_depth', label: 'Formation Depth (ft)', format: 'number' },
@@ -52,19 +55,14 @@ const wellWithTopsWMSConfig: WMSLayerProps = {
                 },
                 {
                     fieldLabel: 'LAS File Information',
-                    matchingField: 'display_api',
+                    stacAsset: 'enmin_ccs_las',
+                    matchingField: 'wells_formation_api',
                     targetField: 'api',
-                    url: PROD_POSTGREST_URL + '/ccus_las_display_view',
-                    headers: {
-                        "Accept-Profile": 'emp',
-                        "Accept": "application/json",
-                        "Cache-Control": "no-cache",
-                    },
                     displayFields: [
-                        { field: 'display_description', label: 'Description', transform: (value: string | null) => value !== '' ? value : 'No Data' },
-                        { field: 'display_field_name', label: 'Field Name', transform: (value: string | null) => value !== '' ? value : 'No Data' },
-                        { field: 'display_well_status', label: 'Well Status', transform: (value: string | null) => value !== '' ? value : 'No Data' },
-                        { field: 'display_well_type', label: 'Well Type', transform: (value: string | null) => value !== '' ? value : 'No Data' },
+                        { field: 'display_description', label: 'Description', transform: formatLasValue },
+                        { field: 'display_field_name', label: 'Field Name', transform: formatLasValue },
+                        { field: 'display_well_status', label: 'Well Status', transform: formatLasValue },
+                        { field: 'display_well_type', label: 'Well Type', transform: formatLasValue },
                         {
                             field: 'source', label: 'Source', transform: (value: string | null) => {
                                 if (value === 'DOGM') {
@@ -72,7 +70,7 @@ const wellWithTopsWMSConfig: WMSLayerProps = {
                                 } else if (value === 'UGS') {
                                     return <>Utah Geological Survey - contact <Link to="mailto:gstpierre@utah.gov">gstpierre@utah.gov</Link></>
                                 }
-                                return value !== '' ? value : 'No Data';
+                                return formatLasValue(value);
                             }
                         }
                     ],
@@ -306,7 +304,7 @@ const subsurfaceDataConfig: LayerProps = {
     title: 'Other Subsurface Data',
     visible: false,
     layers: [
-        wellWithTopsWMSConfig,
+        wellWithTopsConfig,
         nonpetrolWellsConfig,
     ]
 }
