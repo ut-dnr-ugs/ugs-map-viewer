@@ -467,7 +467,7 @@ const LayerAccordionItem = ({ layerConfig, isTopLevel, disableExport, hasLayerFi
                                     <div
                                         role="radiogroup"
                                         aria-label={`${layerConfig.title ?? 'Layer'}: choose a surface`}
-                                        className="inline-flex flex-wrap gap-0.5 rounded-md border border-border bg-muted/40 p-0.5"
+                                        className="inline-flex flex-wrap gap-0.5 rounded-md bg-muted p-0.5"
                                     >
                                         {variants.map((v, i) => {
                                             const active = v.title === activeTitle;
@@ -484,7 +484,7 @@ const LayerAccordionItem = ({ layerConfig, isTopLevel, disableExport, hasLayerFi
                                                     title={v.title}
                                                     onClick={() => pickVariant(v.title)}
                                                     onKeyDown={(e) => onVariantKeyDown(e, i)}
-                                                    className={`rounded px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ${highlighted ? 'bg-background text-foreground shadow-sm ring-1 ring-border' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}
+                                                    className={`rounded px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ${highlighted ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}
                                                 >
                                                     {v.variantLabel ?? v.title}
                                                 </button>
