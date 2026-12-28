@@ -141,6 +141,7 @@ const MultiSelectCombobox = ({
                             <div className="border-b p-1">
                                 <button
                                     type="button"
+                                    onMouseDown={(e) => e.preventDefault()}
                                     onClick={() => {
                                         onChange([]);
                                         inputRef.current?.focus();
