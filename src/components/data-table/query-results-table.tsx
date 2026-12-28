@@ -279,7 +279,9 @@ export function QueryResultsTable({ layerContent, onClose, viewMode, onViewModeC
         });
     }, [hasSelection, selectedRows, table, selectedLayer, columnConfigs, relatedDataMaps, includeRelatedInExport]);
 
-    const hasRelatedTables = (selectedLayer?.relatedTables?.length ?? 0) > 0;
+    const hasRelatedTables = selectedLayer?.relatedTables?.some(
+        t => Boolean(t.targetField && t.matchingField) && t.displayAs !== 'chart' && !t.customRender,
+    ) ?? false;
 
     // Total count across all layers (includes raster-only as 1)
     const totalCount = layersWithData.reduce((sum, layer) => {

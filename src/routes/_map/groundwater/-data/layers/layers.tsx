@@ -26,7 +26,7 @@ const utcDate = new Intl.DateTimeFormat(undefined, { timeZone: 'UTC' });
 export const formatDate = (v: unknown): string => {
     if (v == null || v === '') return '—';
     const d = v instanceof Date ? v : new Date(typeof v === 'number' ? v : String(v));
-    return isNaN(d.getTime()) ? String(v) : utcDate.format(d);
+    return Number.isNaN(d.getTime()) ? String(v) : utcDate.format(d);
 };
 
 const createLogLinkTransform = (label: string) => (value: unknown) => {

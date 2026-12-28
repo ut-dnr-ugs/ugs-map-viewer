@@ -5,7 +5,8 @@
  */
 import { createContext, useContext } from 'react';
 import type { Polygon } from 'geojson';
-import { withConnection, escapeSql, normalizeRow } from '@/lib/duckdb/client';
+import { withConnection, escapeSql } from '@/lib/duckdb/client';
+import { normalizeRow } from '@/lib/normalize-row';
 import type { DisplacementFeature, DisplacementProps } from './use-displacement-queries';
 import type { SldBin, SldComparison } from './displacement-sld-legend';
 import { isDisplacementType } from './displacement-layers';
