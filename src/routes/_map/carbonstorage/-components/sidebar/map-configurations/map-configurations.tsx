@@ -177,7 +177,7 @@ const YesNoAllFilter = React.memo(({
             onValueChange={onChange}
             options={YES_NO_ALL_OPTIONS}
             className="grid-cols-3"
-            itemClassName="p-2 text-xs"
+            itemClassName="p-2 text-xs cursor-pointer select-none"
         />
     </div>
 ));
@@ -228,7 +228,13 @@ const WellFormationFilter = React.memo(({
                     AND
                 </span>
             </div>
-            <Label htmlFor={operatorId} className="text-xs text-muted-foreground cursor-pointer">
+            <Label
+                htmlFor={operatorId}
+                className={cn(
+                    "text-xs text-muted-foreground",
+                    disabled ? "cursor-not-allowed" : "cursor-pointer",
+                )}
+            >
                 {useAndOperator
                     ? "Wells must have all selected formations"
                     : "Wells can have any selected formation"

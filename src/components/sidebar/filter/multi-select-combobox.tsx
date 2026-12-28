@@ -8,12 +8,9 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Check, ChevronsUpDown, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { normalizeOptions, searchValue, type ComboboxOption } from './combobox-options';
 
-/** A value the filter stores paired with the text a user reads. */
-export interface ComboboxOption {
-    value: string;
-    label: string;
-}
+export type { ComboboxOption };
 
 interface MultiSelectComboboxProps {
     label: string;
@@ -38,18 +35,6 @@ interface MultiSelectComboboxProps {
     selectedSummary?: (count: number) => string;
 }
 
-const toOption = (option: string | ComboboxOption): ComboboxOption => {
-    if (typeof option === 'string') return { value: option, label: option };
-    return { value: option.value, label: option.label.trim() || option.value };
-};
-
-// cmdk keys items by this string: two options sharing a label would collide, and an empty
-// one drops the whole list out of keyboard navigation.
-const searchValue = (label: string, value: string, aliases: readonly string[] = []) => {
-    const parts = [label, ...aliases, value].map(s => s.trim()).filter(Boolean);
-    return [...new Set(parts)].join(' ').toLowerCase();
-};
-
 const MultiSelectCombobox = ({
     label,
     placeholder,
@@ -71,26 +56,16 @@ const MultiSelectCombobox = ({
     const labelId = useId();
     const triggerId = useId();
 
-    // Two labels can map to one value (the formation aliases do), which would duplicate React keys;
-    // fold secondary labels into `aliases` so they stay searchable.
-    const { items, byValue } = useMemo(() => {
-        const map = new Map<string, ComboboxOption & { aliases: string[] }>();
-        for (const option of options) {
-            const item = toOption(option);
-            const existing = map.get(item.value);
-            if (!existing) {
-                map.set(item.value, { ...item, aliases: [] });
-            } else if (item.label !== existing.label && !existing.aliases.includes(item.label)) {
-                existing.aliases.push(item.label);
-            }
-        }
-        return { items: [...map.values()], byValue: map };
-    }, [options]);
+    const { items, byValue } = useMemo(() => normalizeOptions(options), [options]);
 
     const handleSelect = useCallback((value: string) => {
         if (selected.includes(value)) onChange(selected.filter(v => v !== value));
         else onChange([...selected, value]);
     }, [selected, onChange]);
+
+    const isDisabled = disabled || isLoading || !!error;
+    const isOpen = open && !isDisabled;
+    const trimmedClearAllLabel = clearAllLabel?.trim();
 
     const triggerText = error
         ? 'Error loading data'
@@ -134,16 +109,16 @@ const MultiSelectCombobox = ({
                 </div>
             )}
 
-            <Popover open={open} onOpenChange={setOpen}>
+            <Popover open={isOpen} onOpenChange={(next) => setOpen(isDisabled ? false : next)}>
                 <PopoverTrigger asChild>
                     <Button
                         variant="outline"
                         id={triggerId}
                         role="combobox"
                         aria-labelledby={`${labelId} ${triggerId}`}
-                        aria-expanded={open}
+                        aria-expanded={isOpen}
                         className="w-full justify-between text-xs h-9"
-                        disabled={disabled || isLoading || !!error}
+                        disabled={isDisabled}
                     >
                         {triggerText}
                         <ChevronsUpDown className="ml-2 h-3 w-3 shrink-0 opacity-50" />
@@ -153,21 +128,22 @@ const MultiSelectCombobox = ({
                 <PopoverContent aria-label={`${label} options`} className="w-[--radix-popover-trigger-width] p-0">
                     <Command>
                         <CommandInput placeholder={`Search ${label.toLowerCase()}...`} className="h-8 text-xs" />
+                        {trimmedClearAllLabel && selected.length > 0 && (
+                            <div className="border-b p-1">
+                                <button
+                                    type="button"
+                                    onClick={() => onChange([])}
+                                    className="flex w-full cursor-pointer items-center rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:outline-none"
+                                >
+                                    {/* An action, not an option — the check only reserves its column. */}
+                                    <Check className="mr-2 h-3 w-3 opacity-0" aria-hidden="true" />
+                                    {trimmedClearAllLabel}
+                                </button>
+                            </div>
+                        )}
                         <CommandList>
                             <CommandEmpty>No results.</CommandEmpty>
                             <CommandGroup>
-                                {clearAllLabel && selected.length > 0 && (
-                                    <CommandItem
-                                        key="clear-all"
-                                        value={clearAllLabel.toLowerCase()}
-                                        onSelect={() => onChange([])}
-                                        className="text-xs"
-                                    >
-                                        {/* An action, not an option — the check only reserves its column. */}
-                                        <Check className="mr-2 h-3 w-3 opacity-0" aria-hidden="true" />
-                                        {clearAllLabel}
-                                    </CommandItem>
-                                )}
                                 {items.map(({ value, label: optionLabel, aliases }) => {
                                     const isSelected = selected.includes(value);
                                     return (

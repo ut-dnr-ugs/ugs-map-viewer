@@ -323,12 +323,12 @@ function CategoryLegendGrid(
                                     stroke={g.stroke}
                                     iconUrl={g.icon ? spriteIcons?.[g.icon] : undefined}
                                 />
-                                <Label className={cn("text-sm font-semibold cursor-pointer", groupDisabled && "cursor-not-allowed")}>
+                                <span className={cn("text-sm font-semibold leading-none", groupDisabled && "cursor-not-allowed")}>
                                     {g.label}
                                     <span className="ml-1 font-normal text-muted-foreground">
                                         ({countLabel(shown, total)})
                                     </span>
-                                </Label>
+                                </span>
                             </label>
                             {items.length > 1 && <div className="pl-4">{renderRows(items, !shadesMatchGroup)}</div>}
                         </div>
