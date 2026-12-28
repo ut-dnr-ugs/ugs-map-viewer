@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useId, type ReactNode } from 'react';
+import { useState, useCallback, useEffect, useMemo, useId, useRef, type ReactNode } from 'react';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { badgeVariants } from '@/components/ui/badge';
@@ -51,6 +51,7 @@ const MultiSelectCombobox = ({
     selectedSummary,
 }: MultiSelectComboboxProps) => {
     const [open, setOpen] = useState(false);
+    const inputRef = useRef<HTMLInputElement>(null);
     // `combobox` takes no name from its contents; referencing the label AND the trigger keeps
     // the field name and the current selection in the announced name.
     const labelId = useId();
@@ -66,6 +67,10 @@ const MultiSelectCombobox = ({
     const isDisabled = disabled || isLoading || !!error;
     const isOpen = open && !isDisabled;
     const trimmedClearAllLabel = clearAllLabel?.trim();
+
+    useEffect(() => {
+        if (isDisabled) setOpen(false);
+    }, [isDisabled]);
 
     const triggerText = error
         ? 'Error loading data'
@@ -127,12 +132,19 @@ const MultiSelectCombobox = ({
                 {/* Radix gives the content role="dialog", which needs its own name. */}
                 <PopoverContent aria-label={`${label} options`} className="w-[--radix-popover-trigger-width] p-0">
                     <Command>
-                        <CommandInput placeholder={`Search ${label.toLowerCase()}...`} className="h-8 text-xs" />
+                        <CommandInput
+                            ref={inputRef}
+                            placeholder={`Search ${label.toLowerCase()}...`}
+                            className="h-8 text-xs"
+                        />
                         {trimmedClearAllLabel && selected.length > 0 && (
                             <div className="border-b p-1">
                                 <button
                                     type="button"
-                                    onClick={() => onChange([])}
+                                    onClick={() => {
+                                        onChange([]);
+                                        inputRef.current?.focus();
+                                    }}
                                     className="flex w-full cursor-pointer items-center rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:outline-none"
                                 >
                                     {/* An action, not an option — the check only reserves its column. */}

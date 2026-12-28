@@ -24,15 +24,19 @@ export const searchValue = (label: string, value: string, aliases: readonly stri
 // fold secondary labels into `aliases` so they stay searchable.
 export const normalizeOptions = (options: readonly (string | ComboboxOption)[]) => {
     const byValue = new Map<string, NormalizedComboboxOption>();
+    const hasExplicitLabel = new Set<string>();
     for (const option of options) {
         const item = toOption(option);
         if (!item.value.trim()) continue;
+        const explicit = typeof option === 'string' || option.label.trim().length > 0;
         const existing = byValue.get(item.value);
         if (!existing) {
             byValue.set(item.value, { ...item, aliases: [] });
-        } else if (existing.label === existing.value && item.label !== item.value) {
+            if (explicit) hasExplicitLabel.add(item.value);
+        } else if (!hasExplicitLabel.has(item.value) && explicit) {
             existing.label = item.label;
-        } else if (item.label !== existing.label && item.label !== item.value && !existing.aliases.includes(item.label)) {
+            hasExplicitLabel.add(item.value);
+        } else if (explicit && item.label !== existing.label && !existing.aliases.includes(item.label)) {
             existing.aliases.push(item.label);
         }
     }

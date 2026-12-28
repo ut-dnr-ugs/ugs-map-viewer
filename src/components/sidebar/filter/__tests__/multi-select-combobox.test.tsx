@@ -111,6 +111,16 @@ describe('normalizeOptions', () => {
         ]);
     });
 
+    it('keeps an explicit label that matches value as primary over later aliases', () => {
+        const { items } = normalizeOptions([
+            { value: 'Navajo', label: 'Navajo' },
+            { value: 'Navajo', label: 'Navajo Sandstone' },
+        ]);
+        expect(items).toEqual([
+            { value: 'Navajo', label: 'Navajo', aliases: ['Navajo Sandstone'] },
+        ]);
+    });
+
     it('skips options with blank or whitespace-only values', () => {
         const { items } = normalizeOptions([
             '',
@@ -177,7 +187,7 @@ describe('MultiSelectCombobox', () => {
         expect(onChange).not.toHaveBeenCalled();
     });
 
-    it('closes an open popover when disabled, isLoading, or error becomes true', () => {
+    it('closes an open popover when disabled, isLoading, or error becomes true and stays closed after recovery', () => {
         const onChange = vi.fn();
         const { container, rerender } = render(
             <MultiSelectCombobox
@@ -190,25 +200,39 @@ describe('MultiSelectCombobox', () => {
         );
 
         const trigger = container.querySelector('[role="combobox"]') as HTMLButtonElement;
-        click(trigger);
-        expect(document.body.querySelector('[aria-label="Formation Present options"]')).not.toBeNull();
-        expect(trigger.getAttribute('aria-expanded')).toBe('true');
+        for (const flag of [{ isLoading: true }, { disabled: true }, { error: new Error('boom') }]) {
+            click(trigger);
+            expect(document.body.querySelector('[aria-label="Formation Present options"]')).not.toBeNull();
+            expect(trigger.getAttribute('aria-expanded')).toBe('true');
 
-        rerender(
-            <MultiSelectCombobox
-                label="Formation Present"
-                placeholder="Select formations..."
-                options={formations}
-                selected={[]}
-                onChange={onChange}
-                isLoading
-            />,
-        );
-        expect(document.body.querySelector('[aria-label="Formation Present options"]')).toBeNull();
-        expect(trigger.getAttribute('aria-expanded')).toBe('false');
+            rerender(
+                <MultiSelectCombobox
+                    label="Formation Present"
+                    placeholder="Select formations..."
+                    options={formations}
+                    selected={[]}
+                    onChange={onChange}
+                    {...flag}
+                />,
+            );
+            expect(document.body.querySelector('[aria-label="Formation Present options"]')).toBeNull();
+            expect(trigger.getAttribute('aria-expanded')).toBe('false');
+
+            rerender(
+                <MultiSelectCombobox
+                    label="Formation Present"
+                    placeholder="Select formations..."
+                    options={formations}
+                    selected={[]}
+                    onChange={onChange}
+                />,
+            );
+            expect(document.body.querySelector('[aria-label="Formation Present options"]')).toBeNull();
+            expect(trigger.getAttribute('aria-expanded')).toBe('false');
+        }
     });
 
-    it('renders clearAllLabel only when selections exist and keeps it out of cmdk search', () => {
+    it('renders clearAllLabel only when selections exist, keeps it out of cmdk search, and refocuses input', () => {
         const onChange = vi.fn();
         const { container, rerender } = render(
             <MultiSelectCombobox
@@ -256,6 +280,40 @@ describe('MultiSelectCombobox', () => {
         ) as HTMLButtonElement;
         expect(clearButton).toBeDefined();
         click(clearButton);
+        expect(onChange).toHaveBeenCalledWith([]);
+        expect(document.activeElement).toBe(searchInput);
+    });
+
+    it('toggles options via CommandItem and matches folded aliases in search', () => {
+        const onChange = vi.fn();
+        const { container } = render(
+            <MultiSelectCombobox
+                label="Formation Present"
+                placeholder="Select formations..."
+                options={[
+                    { value: 'fm_akah', label: 'Akah' },
+                    { value: 'fm_akah', label: 'Paradox Member' },
+                    { value: 'fm_aneth', label: 'Aneth' },
+                ]}
+                selected={['fm_aneth']}
+                onChange={onChange}
+            />,
+        );
+
+        click(container.querySelector('[role="combobox"]') as HTMLButtonElement);
+        const searchInput = document.body.querySelector('input') as HTMLInputElement;
+        setInputValue(searchInput, 'paradox');
+
+        const options = [...document.body.querySelectorAll('[role="option"]')];
+        expect(options).toHaveLength(1);
+        expect(options[0].textContent).toContain('Akah');
+        click(options[0]);
+        expect(onChange).toHaveBeenCalledWith(['fm_aneth', 'fm_akah']);
+
+        setInputValue(searchInput, 'aneth');
+        const anethOption = document.body.querySelector('[role="option"]') as HTMLElement;
+        expect(anethOption.textContent).toContain('(selected)');
+        click(anethOption);
         expect(onChange).toHaveBeenCalledWith([]);
     });
 
