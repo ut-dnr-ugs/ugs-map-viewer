@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { queryPmtilesLayersInScreenBbox, buildPmtilesLayerSpecs } from '../pmtiles-layer-source'
+import { queryPmtilesLayersInScreenBbox, buildPmtilesLayerSpecs, buildPmtilesUnclassifiedSpecs, type StyleFragment } from '../pmtiles-layer-source'
 import type { PMTilesLayerProps } from '@/lib/types/mapping-types'
 
 const BBOX: [[number, number], [number, number]] = [[0, 0], [100, 100]]
@@ -166,5 +166,42 @@ describe('buildPmtilesLayerSpecs', () => {
         expect(sub(specs[3], 'paint')['line-opacity']).toEqual(['step', ['zoom'], 0.2, 10, 0.4])
         expect(sub(specs[4], 'paint')['line-opacity']).toEqual(['*', ['get', 'o'], 0.5])
         expect(sub(specs[1], 'metadata').baseOpacity).toEqual({ 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 6, 0.2, 14, 0.6] })
+    })
+})
+
+describe('buildPmtilesUnclassifiedSpecs', () => {
+    const layer: PMTilesLayerProps = {
+        type: 'pmtiles',
+        title: 'Review Polygons',
+        pmtilesUrl: 'https://example.com/review.pmtiles',
+        sourceLayer: 'review',
+        visibleZoomRange: [11, 22],
+        unclassifiedFallback: true,
+    }
+    const ruled: StyleFragment = { layers: [{ id: 'a', type: 'fill', filter: ['==', ['get', 'class'], 'A'] }] }
+
+    it('limits each fallback layer to its own geometry so circles skip polygon vertices', () => {
+        const specs = buildPmtilesUnclassifiedSpecs({ layer, fragment: ruled })
+        const geometryOf = (type: string) => {
+            const spec = specs.find(s => s.type === type)
+            return JSON.stringify(spec && 'filter' in spec ? spec.filter : undefined)
+        }
+        expect(geometryOf('circle')).toContain('"Point","MultiPoint"')
+        expect(geometryOf('circle')).not.toContain('Polygon')
+        expect(geometryOf('fill')).toContain('"Polygon","MultiPolygon"')
+    })
+
+    it('keeps the layer zoom range', () => {
+        const specs = buildPmtilesUnclassifiedSpecs({ layer, fragment: ruled })
+        expect(specs.every(s => 'minzoom' in s && s.minzoom === 11 && s.maxzoom === 22)).toBe(true)
+    })
+
+    it('ignores unfiltered label layers when looking for a catch-all', () => {
+        const fragment: StyleFragment = { layers: [...(ruled.layers ?? []), { id: 'labels', type: 'symbol' }] }
+        expect(buildPmtilesUnclassifiedSpecs({ layer, fragment })).toHaveLength(3)
+    })
+
+    it('skips the fallback when a fill rule is a real catch-all', () => {
+        expect(buildPmtilesUnclassifiedSpecs({ layer, fragment: { layers: [{ id: 'all', type: 'fill' }] } })).toEqual([])
     })
 })

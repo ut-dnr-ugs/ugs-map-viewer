@@ -1,4 +1,4 @@
-import { GROUNDWATER_PHOTO_BASE_URL } from '@/lib/constants';
+import { GROUNDWATER_PHOTO_BASE_URL, GROUNDWATER_FIREBASE_STORAGE_URL } from '@/lib/constants';
 
 export const NO_IMAGE_PLACEHOLDER = 'no-image-available-new.png';
 
@@ -24,7 +24,7 @@ export function getGroundwaterImageUrl(imagepath: unknown): string | null {
 }
 
 /**
- * Fallback to Firebase Storage URL matching the legacy app / previous PR.
+ * Fallback to Firebase Storage URL matching legacy storage assets.
  */
 export function getGroundwaterFirebaseUrl(imagepath: unknown): string | null {
     if (!imagepath || typeof imagepath !== 'string') return null;
@@ -38,5 +38,5 @@ export function getGroundwaterFirebaseUrl(imagepath: unknown): string | null {
         cleanPath = cleanPath.slice(1);
     }
     const normalizedPath = cleanPath.startsWith('images/') ? cleanPath : `images/${cleanPath}`;
-    return `https://firebasestorage.googleapis.com/v0/b/ut-dnr-ugs-gwmapportal-prod.appspot.com/o/${encodeURIComponent(normalizedPath)}?alt=media`;
+    return `${GROUNDWATER_FIREBASE_STORAGE_URL}/${encodeURIComponent(normalizedPath)}?alt=media`;
 }

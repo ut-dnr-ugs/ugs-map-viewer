@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { ExternalLink, Maximize2 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -15,9 +15,12 @@ interface GroundwaterFeatureImageProps {
 }
 
 /**
- * Displays a monitoring location or site area photo inside the Site Details card.
- * Tries the maps-assets CDN endpoint first, then falls back to Firebase Storage,
- * and finally to the official UGS 'No Image Available' placeholder.
+ * Displays a monitoring location or site area photo at the top of the feature card,
+ * above the 'Zoom to Feature' button. If a monitoring location does not have a photo
+ * or if loading fails, it displays the official UGS 'No Image Available' placeholder
+ * matching the legacy Groundwater Monitoring Portal.
+ *
+ * Uses an IntersectionObserver so images only load when their card is visible on screen.
  */
 export function GroundwaterFeatureImage({ feature }: GroundwaterFeatureImageProps) {
     const rawPath = (feature?.properties?.imagepath ?? feature?.properties?.imagePath ?? feature?.properties?.ImagePath) as unknown;
@@ -32,13 +35,56 @@ export function GroundwaterFeatureImage({ feature }: GroundwaterFeatureImageProp
     const primaryUrl = useMemo(() => getGroundwaterImageUrl(rawPath), [rawPath]);
     const firebaseUrl = useMemo(() => getGroundwaterFirebaseUrl(rawPath), [rawPath]);
     const fallbackUrl = useMemo(() => getGroundwaterImageUrl(NO_IMAGE_PLACEHOLDER), []);
-
     const initialUrl = primaryUrl || (isMonitoringLocation ? fallbackUrl : null);
 
+    const [isVisible, setIsVisible] = useState(false);
     const [currentUrl, setCurrentUrl] = useState<string | null>(initialUrl);
     const [loaded, setLoaded] = useState(false);
     const [error, setError] = useState(false);
     const [dialogOpen, setDialogOpen] = useState(false);
+    const containerRef = useRef<HTMLDivElement>(null);
+
+    // Reset state when feature/initialUrl changes
+    useEffect(() => {
+        setCurrentUrl(initialUrl);
+        setLoaded(false);
+        setError(false);
+        setDialogOpen(false);
+    }, [initialUrl]);
+
+    // Only load the image once the card is visible on screen
+    useEffect(() => {
+        if (!initialUrl) return;
+
+        if (typeof IntersectionObserver === 'undefined') {
+            setIsVisible(true);
+            return;
+        }
+
+        const el = containerRef.current;
+        if (!el) return;
+
+        const observer = new IntersectionObserver(
+            (entries) => {
+                for (const entry of entries) {
+                    if (entry.isIntersecting) {
+                        setIsVisible(true);
+                        observer.disconnect();
+                        break;
+                    }
+                }
+            },
+            {
+                rootMargin: '100px',
+            }
+        );
+
+        observer.observe(el);
+
+        return () => {
+            observer.disconnect();
+        };
+    }, [initialUrl]);
 
     if (!currentUrl || error) return null;
 
@@ -55,58 +101,59 @@ export function GroundwaterFeatureImage({ feature }: GroundwaterFeatureImageProp
         : undefined;
 
     return (
-        <div className="w-full">
-            <div className="relative w-full rounded-md overflow-hidden border border-border group bg-muted/20">
+        <div ref={containerRef} className="w-full">
+            <div className="relative w-full rounded-md overflow-hidden border border-border group bg-muted/20 min-h-[11rem]">
                 {!loaded && (
                     <Skeleton className="absolute inset-0 w-full h-full rounded-md" />
                 )}
-                <button
-                    type="button"
-                    disabled={isPlaceholder}
-                    onClick={(e) => {
-                        if (isPlaceholder) return;
-                        e.stopPropagation();
-                        setDialogOpen(true);
-                    }}
-                    className={cn(
-                        "relative w-full block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md overflow-hidden text-left",
-                        isPlaceholder ? "cursor-default" : "cursor-pointer"
-                    )}
-                    aria-label={isPlaceholder ? locationName : `Enlarge photo of ${locationName}`}
-                >
-                    <img
-                        ref={(el) => {
-                            if (el && el.complete && el.naturalWidth > 0 && !loaded) {
-                                setLoaded(true);
-                            }
-                        }}
-                        src={currentUrl}
-                        alt={locationName}
-                        onLoad={() => setLoaded(true)}
-                        onError={() => {
-                            if (currentUrl === primaryUrl && firebaseUrl) {
-                                setCurrentUrl(firebaseUrl);
-                            } else if (fallbackUrl && currentUrl !== fallbackUrl && isMonitoringLocation) {
-                                setCurrentUrl(fallbackUrl);
-                            } else {
-                                setError(true);
-                            }
+                {isVisible && (
+                    <button
+                        type="button"
+                        disabled={isPlaceholder}
+                        onClick={(e) => {
+                            if (isPlaceholder) return;
+                            e.stopPropagation();
+                            setDialogOpen(true);
                         }}
                         className={cn(
-                            "w-full max-h-56 transition-all duration-200",
-                            isPlaceholder ? "object-contain p-4 bg-muted/10 h-44" : "object-cover group-hover:scale-[1.02]",
-                            !loaded ? "opacity-0 h-44" : "opacity-100"
+                            "relative w-full block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md overflow-hidden text-left",
+                            isPlaceholder ? "cursor-default" : "cursor-pointer"
                         )}
-                    />
-                    {loaded && !isPlaceholder && (
-                        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-end justify-end p-2 opacity-0 group-hover:opacity-100">
-                            <span className="bg-background/90 text-foreground text-xs px-2 py-1 rounded shadow flex items-center gap-1 font-medium pointer-events-none">
-                                <Maximize2 className="h-3 w-3" />
-                                <span>Enlarge</span>
-                            </span>
-                        </div>
-                    )}
-                </button>
+                        aria-label={isPlaceholder ? locationName : `Enlarge photo of ${locationName}`}
+                    >
+                        <img
+                            src={currentUrl}
+                            alt={locationName}
+                            loading="lazy"
+                            decoding="async"
+                            onLoad={() => setLoaded(true)}
+                            onError={() => {
+                                if (currentUrl === primaryUrl && firebaseUrl && firebaseUrl !== primaryUrl) {
+                                    setLoaded(false);
+                                    setCurrentUrl(firebaseUrl);
+                                } else if (fallbackUrl && currentUrl !== fallbackUrl && isMonitoringLocation) {
+                                    setLoaded(false);
+                                    setCurrentUrl(fallbackUrl);
+                                } else {
+                                    setError(true);
+                                }
+                            }}
+                            className={cn(
+                                "w-full max-h-56 transition-all duration-200",
+                                isPlaceholder ? "object-contain p-4 bg-muted/10 h-44" : "object-cover group-hover:scale-[1.02]",
+                                !loaded ? "opacity-0 h-44" : "opacity-100"
+                            )}
+                        />
+                        {loaded && !isPlaceholder && (
+                            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-end justify-end p-2 opacity-0 group-hover:opacity-100">
+                                <span className="bg-background/90 text-foreground text-xs px-2 py-1 rounded shadow flex items-center gap-1 font-medium pointer-events-none">
+                                    <Maximize2 className="h-3 w-3" />
+                                    <span>Enlarge</span>
+                                </span>
+                            </div>
+                        )}
+                    </button>
+                )}
             </div>
 
             {!isPlaceholder && (

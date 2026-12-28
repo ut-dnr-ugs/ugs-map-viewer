@@ -1,5 +1,7 @@
-import { FeatureCollection, GeoJsonProperties } from "geojson"
+import { Feature, FeatureCollection, Geometry, GeoJsonProperties } from "geojson"
+import type { ReactNode } from "react"
 import type { ExpressionSpecification } from "maplibre-gl"
+import type { FilterSchema } from "@/lib/filter/types"
 import type { SwatchShape } from "@/lib/legend/swatch-shape"
 
 
@@ -213,10 +215,12 @@ export interface LegendEntry {
     color: string;
     /** Raw data/filter token when it differs from human `label`. Falls back to `label`. */
     value?: string;
-    values?: readonly { value: string; color: string; label?: string }[];
+    values?: readonly { value: string; color: string; label?: string; icon?: string }[];
     stroke?: string;
     /** Explicit swatch geometry authored on the STAC legend entry (e.g. 'triangle', 'hatch'). */
     shape?: SwatchShape;
+    /** Sprite icon key (from the render's `sprite` sheet) drawn instead of a geometric swatch. */
+    icon?: string;
     /** Dash pattern for `shape: 'line'` swatches (defaults to 'solid'). */
     lineStyle?: 'solid' | 'dashed' | 'dotted';
     /** Draw thrust-fault triangle teeth along a `shape: 'line'` swatch. */
@@ -276,9 +280,14 @@ export interface PMTilesLayerProps extends BaseLayerProps {
     featureFilter?: ExpressionSpecification;
     /** Optional sublayer config for popups/queries */
     sublayers?: ExtendedSublayerProperties[];
+    /** Filter controls derived at runtime (e.g. from a STAC item's columns), for layers not in a static schema. */
+    filterSchema?: FilterSchema;
+    /** Draw features no style rule matches in neutral grey. Set for review-catalog layers so unstyled data stays visible. */
+    unclassifiedFallback?: boolean;
     /** Polygon layers only: draw the style's point-placed text once per polygon, inside its visible part, instead of once per tile. On a point layer its icons would disappear. */
     polygonLabels?: boolean;
 }
+
 
 export interface WFSLayerProps extends BaseLayerProps {
     type: 'wfs';
@@ -430,6 +439,10 @@ export interface RelatedTable {
     fieldLabel: string;
     /** Optional description shown as tooltip on the field label */
     description?: string;
+    /** Optional icon to render beside the collapsible section label ('chart' for LineChart or custom ReactNode) */
+    icon?: 'chart' | ReactNode;
+    /** Optional custom content renderer for this related table section */
+    customRender?: (props: { feature: Feature<Geometry, GeoJsonProperties>; properties: GeoJsonProperties }) => ReactNode;
     /**
      * STAC-backed related table: the asset key (e.g. 'enmin_ucrc_boxes') on the layer's
      * STAC item. When set, the resolver fills url/matchingField/targetField/fetchMode from
@@ -448,8 +461,8 @@ export interface RelatedTable {
     /** Sort key, or keys in precedence order. */
     sortBy?: string | string[];
     sortDirection?: 'asc' | 'desc';
-    /** How to display the related data. 'list' shows label:value pairs (default), 'table' shows a proper table with headers, 'gallery' renders a photo gallery, 'accordion' renders one collapsible item per row, 'documents' groups files by type with per-row open/download, search, and pagination, 'outline' renders stacked key-value outline cards per record */
-    displayAs?: 'list' | 'table' | 'gallery' | 'accordion' | 'documents' | 'outline';
+    /** How to display the related data. 'list' shows label:value pairs (default), 'table' shows a proper table with headers, 'gallery' renders a photo gallery, 'accordion' renders one collapsible item per row, 'documents' groups files by type with per-row open/download, search, and pagination, 'outline' renders stacked key-value outline cards per record, 'chart' renders a chart view */
+    displayAs?: 'list' | 'table' | 'gallery' | 'accordion' | 'documents' | 'outline' | 'chart';
     /** Render in a collapsible accordion. Defaults to true when `fieldLabel` is set, else inline. */
     collapsible?: boolean;
     /** Required when displayAs is 'gallery'. Field name containing the full-size image URL */

@@ -12,6 +12,7 @@ export const GROUNDWATER_POSTGREST_URL = 'https://ugs-koop-734948684426.us-west3
 export const GROUNDWATER_ASSETS_BASE_URL = 'https://maps-assets.geology.utah.gov/groundwater';
 export const GROUNDWATER_PHOTO_BASE_URL = `${GROUNDWATER_ASSETS_BASE_URL}/images`;
 export const GROUNDWATER_LOGS_BASE_URL = `${GROUNDWATER_ASSETS_BASE_URL}/logs`;
+export const GROUNDWATER_FIREBASE_STORAGE_URL = 'https://firebasestorage.googleapis.com/v0/b/ut-dnr-ugs-gwmapportal-prod.appspot.com/o';
 export const HAZARDS_WORKSPACE = 'hazards';
 export const ENERGY_MINERALS_WORKSPACE = 'energy_mineral';
 export const GEN_GIS_WORKSPACE = 'gen_gis';
