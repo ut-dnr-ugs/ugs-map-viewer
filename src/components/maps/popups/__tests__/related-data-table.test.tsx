@@ -50,4 +50,15 @@ describe('RelatedDataTable', () => {
         const el = show(rows.slice(0, 10), [{ field: 'day', label: 'Day' }]);
         expect(el.querySelector('button[aria-label="Next page"]')).toBeNull();
     });
+
+    it('renders zero values as 0 rather than N/A', () => {
+        const zeroRows = [{ day: 'd001', level: 0, depth: '0' }];
+        const el = show(zeroRows, [
+            { field: 'day', label: 'Day' },
+            { field: 'level', label: 'Level' },
+            { field: 'depth', label: 'Depth' },
+        ]);
+        const cells = Array.from(el.querySelectorAll('tbody td')).map(td => td.textContent?.trim());
+        expect(cells).toEqual(['d001', '0', '0']);
+    });
 });

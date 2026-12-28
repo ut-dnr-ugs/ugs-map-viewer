@@ -1,4 +1,4 @@
-import type { PostgRESTRow } from '@/lib/types/postgrest-types';
+import type { RelatedRow } from '@/lib/types/mapping-types';
 
 /**
  * A parquet or Arrow row as the plain shape the popup pipeline expects. int64 arrives as bigint,
@@ -14,8 +14,8 @@ function stringifyObject(value: object): string | null {
     }
 }
 
-export const normalizeRow = (row: Record<string, unknown>): PostgRESTRow => {
-    const out: PostgRESTRow = {};
+export const normalizeRow = (row: Record<string, unknown>): RelatedRow => {
+    const out: RelatedRow = {};
     for (const k of Object.keys(row)) {
         const v = row[k];
         if (typeof v === 'bigint') {

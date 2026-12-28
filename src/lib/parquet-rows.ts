@@ -7,7 +7,7 @@
 import { asyncBufferFromUrl, cachedAsyncBuffer, parquetMetadataAsync, parquetReadObjects, parquetSchema, type Compressors, type FileMetaData } from 'hyparquet';
 import { decompressZstd } from 'hyparquet-compressors';
 import { normalizeRow } from '@/lib/normalize-row';
-import type { PostgRESTRow } from '@/lib/types/postgrest-types';
+import type { RelatedRow } from '@/lib/types/mapping-types';
 
 type Key = string | number | bigint | Date;
 
@@ -73,7 +73,7 @@ export function keysForColumn(metadata: FileMetaData, field: string, values: str
 }
 
 /** Nulls last; numbers and strings in their natural order. */
-export function sortRows(rows: PostgRESTRow[], sortBy?: string | string[], sortDirection?: 'asc' | 'desc'): PostgRESTRow[] {
+export function sortRows(rows: RelatedRow[], sortBy?: string | string[], sortDirection?: 'asc' | 'desc'): RelatedRow[] {
     const keys = sortBy == null ? [] : Array.isArray(sortBy) ? sortBy : [sortBy];
     if (!keys.length) return rows;
     const dir = sortDirection === 'desc' ? -1 : 1;
@@ -137,7 +137,7 @@ export interface ParquetRowsOptions {
 /** Rows whose `matchingField` is in `values`. */
 export async function parquetRowsByValues(
     { url, matchingField, values, sortBy, sortDirection }: ParquetRowsOptions & { matchingField: string; values: string[] },
-): Promise<PostgRESTRow[]> {
+): Promise<RelatedRow[]> {
     const unique = [...new Set(values)].filter(v => v !== '');
     if (!unique.length) return [];
     const rows = await withFooterRetry(url, async ({ file, metadata }) => {
@@ -149,7 +149,7 @@ export async function parquetRowsByValues(
 }
 
 /** Every row, for the whole-layer related-table export. */
-export async function parquetRowsAll({ url, sortBy, sortDirection }: ParquetRowsOptions): Promise<PostgRESTRow[]> {
+export async function parquetRowsAll({ url, sortBy, sortDirection }: ParquetRowsOptions): Promise<RelatedRow[]> {
     const rows = await withFooterRetry(url, ({ file, metadata }) =>
         parquetReadObjects({ file, metadata, compressors }),
     );
