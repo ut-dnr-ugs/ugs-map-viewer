@@ -9,7 +9,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import * as maplibregl from 'maplibre-gl'
 import DataMap, { HighlightFeature, DrawMode, SpatialFilter, type PMTilesStyleOverride } from '@/components/maps/data-map'
 import { PopupSheet, PopupSheetRef } from '@/components/maps/popups/popup-sheet'
-import type { LayerContentProps, ExtendedFeature } from '@/components/maps/popups/types'
+import type { LayerContentProps, ExtendedFeature, CustomFeatureRenderProps } from '@/components/maps/popups/types'
 import { QueryResultsTable } from '@/components/data-table/query-results-table'
 import { useGetLayerConfigsData } from '@/hooks/use-get-layer-configs'
 import { useLayerUrl } from '@/context/layer-url-provider'
@@ -318,6 +318,14 @@ interface GenericMapContainerProps {
   popupFeatureRender?: (feature: ExtendedFeature, layer: LayerContentProps) => React.ReactNode
   /** Optional predicate; features for which it returns false are hidden from the popup */
   popupFeatureFilter?: (feature: ExtendedFeature, layer: LayerContentProps) => boolean
+  /** Navigation mode in popup sheet: 'dropdown' (default) or 'stepper' (single active feature with arrows) */
+  popupNavigationMode?: 'dropdown' | 'stepper'
+  /** Optional custom feature card / InfoDiv renderer in stepper mode */
+  customPopupFeatureRender?: (props: CustomFeatureRenderProps) => React.ReactNode
+  /** Optional controlled active feature index in stepper mode */
+  activeFeatureIndex?: number
+  /** Optional callback when active feature index changes */
+  onActiveFeatureIndexChange?: (index: number) => void
 }
 
 export default function GenericMapContainer({
@@ -334,6 +342,10 @@ export default function GenericMapContainer({
   popupFeatureTopRender,
   popupFeatureRender,
   popupFeatureFilter,
+  popupNavigationMode = 'dropdown',
+  customPopupFeatureRender,
+  activeFeatureIndex,
+  onActiveFeatureIndexChange,
 }: GenericMapContainerProps) {
   const isMobile = useIsMobile()
   const { presenting } = usePresentation()
@@ -766,6 +778,10 @@ export default function GenericMapContainer({
                   featureTopExtras={popupFeatureTopRender}
                   featureExtras={popupFeatureRender}
                   onBeforeZoom={collapseSheetBeforeZoom}
+                  navigationMode={popupNavigationMode}
+                  customFeatureRender={customPopupFeatureRender}
+                  activeFeatureIndex={activeFeatureIndex}
+                  onActiveFeatureIndexChange={onActiveFeatureIndexChange}
                 />
               ) : (
                 <div className="min-h-[18rem] flex-1">
@@ -830,6 +846,10 @@ export default function GenericMapContainer({
               featureTopExtras={popupFeatureTopRender}
               featureExtras={popupFeatureRender}
               onBeforeZoom={collapseSheetBeforeZoom}
+              navigationMode={popupNavigationMode}
+              customFeatureRender={customPopupFeatureRender}
+              activeFeatureIndex={activeFeatureIndex}
+              onActiveFeatureIndexChange={onActiveFeatureIndexChange}
             />
           </div>
         )}
