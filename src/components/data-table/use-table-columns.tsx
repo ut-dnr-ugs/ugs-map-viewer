@@ -123,6 +123,9 @@ export function useTableColumns(
         // don't cause column recreation on every data fetch.
         if (relatedTables) {
             relatedTables.forEach((relatedTable, tableIndex) => {
+                if (!relatedTable.targetField || !relatedTable.matchingField || relatedTable.displayAs === 'chart' || relatedTable.customRender) {
+                    return;
+                }
                 const label = relatedTable.fieldLabel || 'Description';
 
                 cols.push({

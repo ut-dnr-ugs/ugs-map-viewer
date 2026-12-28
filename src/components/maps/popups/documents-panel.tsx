@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, ExternalLink } from 'lucide-react';
-import type { RelatedTable } from '@/lib/types/mapping-types';
+import type { RelatedTable, RelatedRow } from '@/lib/types/mapping-types';
 import { Input } from '@/components/ui/input';
 import {
     classifyDocument,
@@ -10,7 +10,7 @@ import {
     type DocCategory,
 } from '@/lib/documents/classify';
 
-type AttachmentRow = Record<string, unknown>;
+type AttachmentRow = RelatedRow;
 
 interface DocItem {
     key: string;

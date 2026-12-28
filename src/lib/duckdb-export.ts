@@ -16,7 +16,7 @@ import { EXPORT_FORMATS, isCombinedTable, uniqueColumnName, type ExportFormat } 
 import { withConnection, loadSpatial, escapeSql, quoteIdent, queryParquetDistinctValues } from '@/lib/duckdb/client';
 import { downloadZip } from '@/lib/download-utils';
 import { isInternalColumn } from '@/lib/export-fields';
-import { fetchRelatedRowsBulk, relatedRowsToCsv } from '@/lib/related-table-fetch';
+import { fetchRelatedRows, fetchRelatedRowsBulk, relatedRowsToCsv } from '@/lib/related-table-fetch';
 import type { RelatedTable } from '@/lib/types/mapping-types';
 
 export type { ExportFormat } from '@/lib/export-formats';
@@ -453,9 +453,15 @@ const buildRelatedCsvFiles = async (
                 }
                 if (values.length === 0) return;
             }
-            let rows = await fetchRelatedRowsBulk(table, values);
-            if (whereSql && table.fetchMode === 'parquet') {
-                // `fetchRelatedRowsBulk` reads parquet assets whole; filter to the matched parent keys.
+            // Use hyparquet `$in` pushdown for small/medium filtered exports so row groups prune over
+            // HTTP range requests; above the threshold, hyparquet's linear `$in` scan is slower than
+            // reading once and filtering with an O(1) Set.
+            const PARQUET_IN_KEY_LIMIT = 500;
+            const useParquetKeyPushdown = Boolean(whereSql) && table.fetchMode === 'parquet' && values.length <= PARQUET_IN_KEY_LIMIT;
+            let rows = useParquetKeyPushdown
+                ? await fetchRelatedRows(table, values)
+                : await fetchRelatedRowsBulk(table, values);
+            if (whereSql && table.fetchMode === 'parquet' && !useParquetKeyPushdown) {
                 const allowed = new Set(values);
                 const matchCol = table.matchingField;
                 rows = rows.filter(r => r[matchCol] != null && allowed.has(String(r[matchCol])));
