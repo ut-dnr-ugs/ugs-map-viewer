@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { parquetRowsByValues } from '@/lib/parquet-rows';
-import { buildCSV, downloadCsvString } from '@/lib/download-utils';
+import { buildCSV, downloadCsvString, sanitizeFilename } from '@/lib/download-utils';
 import { TimeSeriesChart, type TimeSeriesDataPoint, type ChartMetricOption } from '@/components/charts/time-series-chart';
 import type { Feature, Geometry, GeoJsonProperties } from 'geojson';
 
@@ -10,6 +10,23 @@ const FLOW_PARQUET_URL = 'https://maps-assets.geology.utah.gov/warehouse/geoparq
 
 interface GroundwaterChartPreviewProps {
     feature?: Feature<Geometry, GeoJsonProperties>;
+}
+
+function parseDateValue(v: unknown): Date | null {
+    if (v == null || v === '') return null;
+    if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v;
+    const str = String(v).trim();
+    if (/^-?\d+(\.\d+)?$/.test(str)) {
+        const num = Number(str);
+        if (!Number.isFinite(num)) return null;
+        if (Math.abs(num) > 1e14) return new Date(Math.floor(num / 1000));
+        if (Math.abs(num) > 1e11) return new Date(num);
+        if (Math.abs(num) > 1e8) return new Date(num * 1000);
+    }
+    const d = new Date(str.includes('T') || str.includes('-') ? str : `${str} UTC`);
+    if (!Number.isNaN(d.getTime())) return d;
+    const fallback = new Date(str);
+    return Number.isNaN(fallback.getTime()) ? null : fallback;
 }
 
 const formatDateLabel = (ts: number): string => {
@@ -72,8 +89,8 @@ export function GroundwaterChartPreview({ feature }: GroundwaterChartPreviewProp
         if (isSpring) {
             for (const r of rawRows) {
                 const rawDate = r.flowdate as unknown;
-                const d = rawDate instanceof Date ? rawDate : new Date(String(rawDate ?? ''));
-                const ts = d.getTime();
+                const d = parseDateValue(rawDate);
+                const ts = d?.getTime() ?? NaN;
                 const discharge = typeof r.discharge === 'number' ? r.discharge : Number(r.discharge);
                 if (!Number.isNaN(ts) && !Number.isNaN(discharge)) {
                     out.push({
@@ -89,8 +106,8 @@ export function GroundwaterChartPreview({ feature }: GroundwaterChartPreviewProp
 
         for (const r of rawRows) {
             const rawDate = r.readingdate as unknown;
-            const d = rawDate instanceof Date ? rawDate : new Date(String(rawDate ?? ''));
-            const ts = d.getTime();
+            const d = parseDateValue(rawDate);
+            const ts = d?.getTime() ?? NaN;
             const elevation = typeof r.waterelevation === 'number' ? r.waterelevation : Number(r.waterelevation);
             const dtw = typeof r.dtwbelowcasing === 'number' ? r.dtwbelowcasing : Number(r.dtwbelowcasing);
             const val = activeMetricId === 'elevation' ? elevation : dtw;
@@ -129,7 +146,8 @@ export function GroundwaterChartPreview({ feature }: GroundwaterChartPreviewProp
                 return '';
             }
         );
-        downloadCsvString(csv, `${locationId}_hydrograph.csv`);
+        const safeName = sanitizeFilename(locationId || 'location');
+        downloadCsvString(csv, `${safeName}_hydrograph.csv`);
     };
 
     const title = isSpring

@@ -74,10 +74,10 @@ export function TimeSeriesChart({
         else setInternalRange(r);
     };
 
-    // Filter by time range
+    // Filter by time range (data is sorted ascending by timestamp)
     const filteredData = useMemo(() => {
         if (!data.length || range === 'All') return data;
-        const maxTime = Math.max(...data.map(p => p.timestamp));
+        const maxTime = data[data.length - 1]?.timestamp ?? 0;
         const years = range === '1Y' ? 1 : 5;
         const cutoff = maxTime - years * 365.25 * 24 * 60 * 60 * 1000;
         return data.filter(p => p.timestamp >= cutoff);
@@ -86,20 +86,29 @@ export function TimeSeriesChart({
     const activeMetric = metrics?.find(m => m.id === activeMetricId) ?? metrics?.[0];
     const unit = activeMetric?.unit ?? '';
 
-    // Summary statistics
+    // Summary statistics without spreading into Math.min/max (avoids stack overflow on large sets)
     const stats = useMemo(() => {
         if (!filteredData.length) return null;
         const latest = filteredData[filteredData.length - 1];
-        const values = filteredData
-            .map(d => d.primaryValue)
-            .filter((v): v is number => v != null && !Number.isNaN(v));
+        let min = Infinity;
+        let max = -Infinity;
+        let count = 0;
+
+        for (const d of filteredData) {
+            const v = d.primaryValue;
+            if (v != null && !Number.isNaN(v)) {
+                if (v < min) min = v;
+                if (v > max) max = v;
+                count++;
+            }
+        }
 
         return {
             latestValue: latest.primaryValue != null ? `${latest.primaryValue.toFixed(1)} ${unit}`.trim() : '—',
             latestDate: latest.dateLabel,
-            min: values.length ? Math.min(...values).toFixed(1) : undefined,
-            max: values.length ? Math.max(...values).toFixed(1) : undefined,
-            count: values.length,
+            min: count > 0 ? min.toFixed(1) : undefined,
+            max: count > 0 ? max.toFixed(1) : undefined,
+            count,
         };
     }, [filteredData, unit]);
 
