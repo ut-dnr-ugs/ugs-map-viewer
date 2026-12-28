@@ -61,13 +61,13 @@ export const useLayerFilter = (schema: FilterSchema): LayerFilterManager => {
         const nextState = { ...state, [field]: value };
         writeCql(toCql(schema, nextState));
         // Filtered-out features may have been selected — clear stale selections for this layer.
-        onLayerTurnedOff(schema.recordKey);
+        onLayerTurnedOff(schema.layerTitle);
     }, [state, schema, writeCql, onLayerTurnedOff]);
 
     const clearAll = useCallback(() => {
         writeCql('');
-        onLayerTurnedOff(schema.recordKey);
-    }, [writeCql, onLayerTurnedOff, schema.recordKey]);
+        onLayerTurnedOff(schema.layerTitle);
+    }, [writeCql, onLayerTurnedOff, schema.layerTitle]);
 
     return {
         schema,
