@@ -13,7 +13,7 @@ import { encodeInValue } from '@/lib/filter/generators';
 
 /**
  * Fetch every related row whose `matchingField` is in `values`, dispatching on
- * `fetchMode` (postgrest default, wfs, or STAC geoparquet via duckdb-wasm).
+ * `fetchMode` (postgrest default, wfs, or STAC geoparquet via hyparquet).
  */
 export async function fetchRelatedRows(config: RelatedTable, values: string[]): Promise<PostgRESTRow[]> {
     const matchingField = config.matchingField;
@@ -21,9 +21,8 @@ export async function fetchRelatedRows(config: RelatedTable, values: string[]): 
     if (!matchingField || uniqueValues.length === 0) return [];
 
     if (config.fetchMode === 'parquet' && config.url) {
-        // Lazy import keeps duckdb off the initial bundle.
-        const { queryParquetByValues } = await import('@/lib/duckdb/client');
-        return queryParquetByValues({
+        const { parquetRowsByValues } = await import('@/lib/parquet-rows');
+        return parquetRowsByValues({
             url: config.url,
             matchingField,
             values: uniqueValues,
@@ -94,9 +93,8 @@ const RELATED_FETCH_CHUNK = 300;
  */
 export async function fetchRelatedRowsBulk(config: RelatedTable, values: string[]): Promise<PostgRESTRow[]> {
     if (config.fetchMode === 'parquet' && config.url) {
-        // Lazy import keeps duckdb off the initial bundle.
-        const { queryParquetAll } = await import('@/lib/duckdb/client');
-        return queryParquetAll({
+        const { parquetRowsAll } = await import('@/lib/parquet-rows');
+        return parquetRowsAll({
             url: config.url,
             sortBy: config.sortBy,
             sortDirection: config.sortDirection,

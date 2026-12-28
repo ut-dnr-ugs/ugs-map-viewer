@@ -4,6 +4,7 @@ export type LineStyle = 'solid' | 'dashed' | 'dotted'
 export interface SwatchSvgOptions {
     lineStyle?: LineStyle
     teeth?: boolean
+    iconUrl?: string
 }
 
 /** The geometry a render draws, from its first non-label layer; labels alone read as points. */
@@ -43,6 +44,9 @@ let svgPatternSeq = 0
 
 /** Standalone SVG swatch for canvas/PDF map legend exports. */
 export function swatchSvgHtml(shape: SwatchShape, color: string, stroke?: string, opts?: SwatchSvgOptions): string {
+    if (opts?.iconUrl) {
+        return `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20"><image href="${escAttr(opts.iconUrl)}" width="20" height="20" preserveAspectRatio="xMidYMid meet"/></svg>`
+    }
     const fill = escAttr(color)
     const edge = escAttr(stroke ?? 'rgba(0,0,0,0.4)')
     if (shape === 'line') {

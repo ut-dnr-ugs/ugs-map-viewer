@@ -11,6 +11,10 @@ import { GroundwaterChartPreview } from "../../-components/groundwater-chart-pre
 // Both groundwater portal layers are now migrated to STAC PMTiles:
 // 1. `gw_monitoring_locations` (Well & Spring Locations)
 // 2. `gw_sites` (Groundwater Project Study Areas / Site Areas)
+//
+// Related tables are STAC assets on those items. Continuous transducer and spring
+// flow readings use the warehouse's daily-mean summaries (`*_daily`); the full
+// readings stay downloadable from the item.
 // ============================================================================
 
 /**
@@ -19,7 +23,7 @@ import { GroundwaterChartPreview } from "../../-components/groundwater-chart-pre
  */
 export function parseTimestamp(v: unknown): Date | null {
     if (v == null || v === '') return null;
-    if (v instanceof Date) return isNaN(v.getTime()) ? null : v;
+    if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v;
     const str = String(v).trim();
     if (/^-?\d+(\.\d+)?$/.test(str)) {
         const num = Number(str);
@@ -29,17 +33,19 @@ export function parseTimestamp(v: unknown): Date | null {
         if (Math.abs(num) > 1e8) return new Date(num * 1000);
     }
     const d = new Date(str.includes('T') || str.includes('-') ? str : `${str} UTC`);
-    if (!isNaN(d.getTime())) return d;
+    if (!Number.isNaN(d.getTime())) return d;
     const fallback = new Date(str);
-    return isNaN(fallback.getTime()) ? null : fallback;
+    return Number.isNaN(fallback.getTime()) ? null : fallback;
 }
 
 /**
- * Format a date string in UTC as MM/DD/YYYY without timezone shift.
+ * Format a date in UTC so date-only values don't roll back to the previous day
+ * in timezones west of UTC.
  */
 export const formatDate = (v: unknown): string => {
-    const d = parseTimestamp(v);
-    if (!d) return v ? String(v) : '—';
+    if (v == null || v === '') return '—';
+    const d = v instanceof Date ? v : parseTimestamp(v);
+    if (!d || Number.isNaN(d.getTime())) return String(v);
     const month = String(d.getUTCMonth() + 1).padStart(2, '0');
     const day = String(d.getUTCDate()).padStart(2, '0');
     const year = d.getUTCFullYear();
@@ -157,15 +163,54 @@ export const monitoringLocationsConfig: PMTilesLayerProps = {
             },
             relatedTables: [
                 {
-                    fieldLabel: 'Field Notes',
-                    stacAsset: 'gw_notes',
+                    fieldLabel: 'Water Level Hydrograph',
+                    displayAs: 'chart',
+                    icon: 'chart',
+                    collapsible: true,
+                    customRender: ({ feature }) => (
+                        <GroundwaterChartPreview feature={feature} />
+                    ),
+                },
+                {
+                    fieldLabel: 'Transducer Readings (daily mean)',
+                    stacAsset: 'gw_reading_daily',
                     displayAs: 'table',
-                    lazy: true,
                     displayFields: [
-                        { field: 'datetime', label: 'Date', transform: formatNoteDate },
-                        { field: 'note', label: 'Note', transform: formatNoteText },
+                        { field: 'readingdate', label: 'Date', transform: formatDate },
+                        { field: 'waterelevation', label: 'Water Elev (ft)', format: 'number' },
+                        { field: 'measureddtw', label: 'Depth to Water (ft)', format: 'number' },
+                        { field: 'conductivity', label: 'Conductivity (µS/cm)', format: 'number' },
+                        { field: 'temperature', label: 'Temperature (°C)', format: 'number' },
+                        { field: 'n_records', label: 'Readings' },
                     ],
-                    sortBy: 'datetime',
+                    sortBy: 'readingdate',
+                    sortDirection: 'desc',
+                },
+                {
+                    fieldLabel: 'Water Level Measurements',
+                    stacAsset: 'gw_manualdata',
+                    displayAs: 'table',
+                    displayFields: [
+                        { field: 'readingdate', label: 'Date', transform: formatDate },
+                        { field: 'waterelevation', label: 'Water Elev (ft)', format: 'number' },
+                        { field: 'dtwbelowcasing', label: 'Depth to Water (ft)', format: 'number' },
+                        { field: 'conductivity', label: 'Conductivity (µS/cm)', format: 'number' },
+                        { field: 'datastatus', label: 'Status' },
+                        { field: 'measureby', label: 'Measured By' },
+                    ],
+                    sortBy: 'readingdate',
+                    sortDirection: 'desc',
+                },
+                {
+                    fieldLabel: 'Spring Discharge (daily mean)',
+                    stacAsset: 'gw_flow_daily',
+                    displayAs: 'table',
+                    displayFields: [
+                        { field: 'flowdate', label: 'Date', transform: formatDate },
+                        { field: 'discharge', label: 'Discharge', format: 'number' },
+                        { field: 'n_records', label: 'Readings' },
+                    ],
+                    sortBy: 'flowdate',
                     sortDirection: 'desc',
                 },
                 {
@@ -183,13 +228,16 @@ export const monitoringLocationsConfig: PMTilesLayerProps = {
                     sortDirection: 'asc',
                 },
                 {
-                    fieldLabel: 'Water Level Hydrograph',
-                    displayAs: 'chart',
-                    icon: 'chart',
-                    collapsible: true,
-                    customRender: ({ feature }) => (
-                        <GroundwaterChartPreview feature={feature} />
-                    ),
+                    fieldLabel: 'Field Notes',
+                    stacAsset: 'gw_notes',
+                    displayAs: 'table',
+                    lazy: true,
+                    displayFields: [
+                        { field: 'datetime', label: 'Date', transform: formatNoteDate },
+                        { field: 'note', label: 'Note', transform: formatNoteText },
+                    ],
+                    sortBy: 'datetime',
+                    sortDirection: 'desc',
                 },
             ],
         },

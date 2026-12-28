@@ -208,7 +208,8 @@ export async function fetchParquetResults(
     const tokens = searchTokens(searchTerm);
     if (tokens.length === 0) return featureCollection([]);
 
-    const { withConnection, quoteIdent, normalizeRow, materializedAttributes } = await import('@/lib/duckdb/client');
+    const { withConnection, quoteIdent, materializedAttributes } = await import('@/lib/duckdb/client');
+    const { normalizeRow } = await import('@/lib/normalize-row');
     // Attributes only, materialized once per session — geometry is fetched on selection.
     const from = await materializedAttributes({
         url: source.parquetUrl,

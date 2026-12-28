@@ -4,6 +4,7 @@ import { ucrcWellsWMSTitle } from './ucrc-wells';
 
 export const ucrcFilterSchema: FilterSchema = {
     recordKey: ucrcWellsWMSTitle,
+    layerTitle: ucrcWellsWMSTitle,
     tableUrl: `${PROD_POSTGREST_URL}/enmin_ucrc_wells_current`,
     tableHeaders: { 'Accept-Profile': 'emp' },
     stacItemId: 'enmin_ucrc_wells',

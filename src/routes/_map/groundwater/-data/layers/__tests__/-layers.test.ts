@@ -43,6 +43,15 @@ describe('groundwater layer configuration', () => {
             expect(formatDate('')).toBe('—');
         });
 
+        it('formats epoch milliseconds and ISO timestamps from parquet', () => {
+            expect(formatDate(Date.UTC(2023, 1, 4))).toBe('02/04/2023');
+            expect(formatDate('2023-02-04T00:00:00.000Z')).toBe('02/04/2023');
+        });
+
+        it('returns original string if value is not a valid date', () => {
+            expect(formatDate('invalid-date')).toBe('invalid-date');
+        });
+
         it('formatNoteDate formats date only if midnight, and includes time if present', () => {
             // Midnight date: returns string MM/DD/YYYY
             expect(formatNoteDate('2017-11-06')).toBe('11/06/2017');
@@ -90,7 +99,7 @@ describe('groundwater layer configuration', () => {
             expect(sublayer?.name).toBe(monitoringLocationsLayerName);
         });
 
-        it('has popups, link fields, and related tables configured', () => {
+        it('has popups, link fields, the chart, and the STAC related tables configured', () => {
             const sublayer = locationsLayer?.sublayers?.[0];
             expect(sublayer?.popupEnabled).toBe(true);
             expect(sublayer?.queryable).toBe(true);
@@ -112,26 +121,22 @@ describe('groundwater layer configuration', () => {
 
             const related = sublayer?.relatedTables;
             expect(related).toBeDefined();
-            expect(related).toHaveLength(3);
+            expect(related?.map(r => r.stacAsset ?? r.fieldLabel)).toEqual([
+                'Water Level Hydrograph', 'gw_reading_daily', 'gw_manualdata', 'gw_flow_daily', 'gw_lithology', 'gw_notes',
+            ]);
+            // Join keys come from the asset's ugs:foreign_keys, not the config.
+            expect(related?.some(r => r.stacAsset && (r.matchingField || r.targetField || r.url))).toBe(false);
+            expect(related?.[0]?.fieldLabel).toBe('Water Level Hydrograph');
+            expect(related?.[0]?.displayAs).toBe('chart');
+            expect(related?.[0]?.icon).toBe('chart');
+            expect(related?.[0]?.collapsible).toBe(true);
+            expect(typeof related?.[0]?.customRender).toBe('function');
 
-            // Field Notes
-            expect(related?.[0]?.fieldLabel).toBe('Field Notes');
-            expect(related?.[0]?.stacAsset).toBe('gw_notes');
-            expect(related?.[0]?.displayAs).toBe('table');
-            expect(related?.[0]?.lazy).toBe(true);
-
-            // Lithology
-            expect(related?.[1]?.fieldLabel).toBe('Lithology');
-            expect(related?.[1]?.stacAsset).toBe('gw_lithology');
-            expect(related?.[1]?.displayAs).toBe('table');
-            expect(related?.[1]?.lazy).toBe(true);
-
-            // Water Level Hydrograph preview
-            expect(related?.[2]?.fieldLabel).toBe('Water Level Hydrograph');
-            expect(related?.[2]?.displayAs).toBe('chart');
-            expect(related?.[2]?.icon).toBe('chart');
-            expect(related?.[2]?.collapsible).toBe(true);
-            expect(typeof related?.[2]?.customRender).toBe('function');
+            // Lithology & Field Notes configured as lazy tables
+            expect(related?.[4]?.stacAsset).toBe('gw_lithology');
+            expect(related?.[4]?.lazy).toBe(true);
+            expect(related?.[5]?.stacAsset).toBe('gw_notes');
+            expect(related?.[5]?.lazy).toBe(true);
         });
     });
 
@@ -158,7 +163,7 @@ describe('groundwater layer configuration', () => {
             expect(related?.[0]?.lazy).toBe(true);
         });
 
-        it('has popup fields and link fields configured with site notes related table', () => {
+        it('has popup fields, link fields, and site notes configured', () => {
             const sublayer = siteAreasLayer?.sublayers?.[0];
             expect(sublayer?.popupEnabled).toBe(true);
             expect(sublayer?.popupFields?.['Site Name']?.field).toBe('name');
@@ -171,6 +176,8 @@ describe('groundwater layer configuration', () => {
             expect(addRes?.[0]?.href).toBe('https://geology.utah.gov/online/pi/pi-88.pdf');
             expect(linkFields?.linkadditionalinfo?.transform?.(null, {})).toEqual([]);
             expect(linkFields?.linkadditionalinfo?.transform?.('', {})).toEqual([]);
+
+            expect(sublayer?.relatedTables?.map(r => r.stacAsset)).toEqual(['gw_notes']);
         });
     });
 
@@ -260,23 +267,26 @@ describe('groundwater layer configuration', () => {
             expect(locRelated).toBeDefined();
             expect(locRelated).toHaveLength(3);
 
+            // Water Level Hydrograph chart preview unchanged
+            const chart = locRelated?.find(r => r.fieldLabel === 'Water Level Hydrograph');
+            expect(chart).toBeDefined();
+            expect(chart?.displayAs).toBe('chart');
+
             // Field Notes resolved
-            expect(locRelated?.[0]?.fieldLabel).toBe('Field Notes');
-            expect(locRelated?.[0]?.url).toBe('https://cdn/gw_notes.parquet');
-            expect(locRelated?.[0]?.fetchMode).toBe('parquet');
-            expect(locRelated?.[0]?.matchingField).toBe('monitoring_locationid');
-            expect(locRelated?.[0]?.targetField).toBe('locationid');
+            const fieldNotes = locRelated?.find(r => r.fieldLabel === 'Field Notes');
+            expect(fieldNotes).toBeDefined();
+            expect(fieldNotes?.url).toBe('https://cdn/gw_notes.parquet');
+            expect(fieldNotes?.fetchMode).toBe('parquet');
+            expect(fieldNotes?.matchingField).toBe('monitoring_locationid');
+            expect(fieldNotes?.targetField).toBe('locationid');
 
             // Lithology resolved
-            expect(locRelated?.[1]?.fieldLabel).toBe('Lithology');
-            expect(locRelated?.[1]?.url).toBe('https://cdn/gw_lithology.parquet');
-            expect(locRelated?.[1]?.fetchMode).toBe('parquet');
-            expect(locRelated?.[1]?.matchingField).toBe('monitoring_locationid');
-            expect(locRelated?.[1]?.targetField).toBe('locationid');
-
-            // Water Level Hydrograph chart preview unchanged
-            expect(locRelated?.[2]?.fieldLabel).toBe('Water Level Hydrograph');
-            expect(locRelated?.[2]?.displayAs).toBe('chart');
+            const lithology = locRelated?.find(r => r.fieldLabel === 'Lithology');
+            expect(lithology).toBeDefined();
+            expect(lithology?.url).toBe('https://cdn/gw_lithology.parquet');
+            expect(lithology?.fetchMode).toBe('parquet');
+            expect(lithology?.matchingField).toBe('monitoring_locationid');
+            expect(lithology?.targetField).toBe('locationid');
 
             // Verify site areas related tables
             const siteRelated = (sitesRes as PMTilesLayerProps).sublayers?.[0]?.relatedTables;
