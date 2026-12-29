@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
 import {
     GROUNDWATER_LOGS_BASE_URL,
 } from "@/lib/constants";
+import { parseUtcDate } from "@/lib/parquet-rows";
 import { LayerProps, PMTilesLayerProps } from "@/lib/types/mapping-types";
 import { GroundwaterChartPreview } from "../../-components/groundwater-chart-preview";
 
@@ -17,85 +17,52 @@ import { GroundwaterChartPreview } from "../../-components/groundwater-chart-pre
 // readings stay downloadable from the item.
 // ============================================================================
 
-/**
- * Parse an unknown date representation (ISO string, Date object, or numeric
- * timestamp in microseconds, milliseconds, or seconds from DuckDB/Parquet).
- */
-export function parseTimestamp(v: unknown): Date | null {
+// Hoisted formatters: building one per cell costs seconds on long related tables.
+const utcDate = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'UTC',
+    month: '2-digit',
+    day: '2-digit',
+    year: 'numeric',
+});
+const utcDateTime = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'UTC',
+    month: '2-digit',
+    day: '2-digit',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+});
+
+function toUtcDate(v: unknown): Date | null {
     if (v == null || v === '') return null;
     if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v;
-    const str = String(v).trim();
-    if (/^-?\d+(\.\d+)?$/.test(str)) {
-        const num = Number(str);
-        if (!Number.isFinite(num)) return null;
-        if (Math.abs(num) > 1e14) return new Date(Math.floor(num / 1000));
-        if (Math.abs(num) > 1e11) return new Date(num);
-        if (Math.abs(num) > 1e8) return new Date(num * 1000);
+    if (typeof v === 'number') {
+        const d = new Date(v);
+        return Number.isNaN(d.getTime()) ? null : d;
     }
-    const d = new Date(str.includes('T') || str.includes('-') ? str : `${str} UTC`);
-    if (!Number.isNaN(d.getTime())) return d;
-    const fallback = new Date(str);
-    return Number.isNaN(fallback.getTime()) ? null : fallback;
+    return parseUtcDate(String(v));
 }
 
 /**
- * Format a date in UTC so date-only values don't roll back to the previous day
- * in timezones west of UTC.
+ * Format a date in UTC (MM/DD/YYYY) so date-only values don't roll back to the
+ * previous day in timezones west of UTC.
  */
 export const formatDate = (v: unknown): string => {
     if (v == null || v === '') return '—';
-    const d = v instanceof Date ? v : parseTimestamp(v);
-    if (!d || Number.isNaN(d.getTime())) return String(v);
-    const month = String(d.getUTCMonth() + 1).padStart(2, '0');
-    const day = String(d.getUTCDate()).padStart(2, '0');
-    const year = d.getUTCFullYear();
-    return `${month}/${day}/${year}`;
+    const d = toUtcDate(v);
+    return d ? utcDate.format(d) : String(v);
 };
 
 /**
- * Format a date for the notes table as MM/DD/YYYY with time underneath if present.
+ * Format a note timestamp as a plain UTC string (`MM/DD/YYYY` when midnight, or
+ * `MM/DD/YYYY, H:MM AM` when a time is present) so sorting and CSV export stay clean.
  */
-export const formatNoteDate = (v: unknown): ReactNode => {
-    const d = parseTimestamp(v);
-    if (!d) return v ? String(v) : '—';
-
-    const month = String(d.getUTCMonth() + 1).padStart(2, '0');
-    const day = String(d.getUTCDate()).padStart(2, '0');
-    const year = d.getUTCFullYear();
-    const dateStr = `${month}/${day}/${year}`;
-
-    const hours = d.getUTCHours();
-    const minutes = d.getUTCMinutes();
-    const seconds = d.getUTCSeconds();
-    const hasTime = hours !== 0 || minutes !== 0 || seconds !== 0;
-
-    if (!hasTime) {
-        return dateStr;
-    }
-
-    const timeStr = d.toLocaleTimeString('en-US', {
-        timeZone: 'UTC',
-        hour: 'numeric',
-        minute: '2-digit',
-    });
-
-    return (
-        <div className="flex flex-col whitespace-nowrap leading-tight">
-            <span>{dateStr}</span>
-            <span className="text-muted-foreground text-[11px]">{timeStr}</span>
-        </div>
-    );
-};
-
-const datePrefixRegex = /^\s*\d{1,4}[/-]\d{1,2}[/-]\d{2,4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:AM|PM|am|pm))?)?(?:\s+(?:to|-|through)\s+\d{1,4}[/-]\d{1,2}[/-]\d{2,4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:AM|PM|am|pm))?)?)?(?:\s*[:;\-–]\s*|\s{2,})/;
-
-/**
- * Strip redundant leading date/time prefix from field notes text.
- */
-export const formatNoteText = (v: unknown): string => {
-    if (!v || typeof v !== 'string') return v ? String(v) : '—';
-    const stripped = v.replace(datePrefixRegex, '').trim();
-    return stripped || v.trim();
+export const formatNoteDate = (v: unknown): string => {
+    if (v == null || v === '') return '—';
+    const d = toUtcDate(v);
+    if (!d) return String(v);
+    const hasTime = d.getUTCHours() !== 0 || d.getUTCMinutes() !== 0 || d.getUTCSeconds() !== 0;
+    return hasTime ? utcDateTime.format(d) : utcDate.format(d);
 };
 
 const createLogLinkTransform = (label: string) => (value: unknown) => {
@@ -217,7 +184,6 @@ export const monitoringLocationsConfig: PMTilesLayerProps = {
                     fieldLabel: 'Lithology',
                     stacAsset: 'gw_lithology',
                     displayAs: 'table',
-                    lazy: true,
                     displayFields: [
                         { field: 'lithologydepthfrom', label: 'From (ft)', format: 'number' },
                         { field: 'lithologydepthto', label: 'To (ft)', format: 'number' },
@@ -231,10 +197,9 @@ export const monitoringLocationsConfig: PMTilesLayerProps = {
                     fieldLabel: 'Field Notes',
                     stacAsset: 'gw_notes',
                     displayAs: 'table',
-                    lazy: true,
                     displayFields: [
                         { field: 'datetime', label: 'Date', transform: formatNoteDate },
-                        { field: 'note', label: 'Note', transform: formatNoteText },
+                        { field: 'note', label: 'Note' },
                     ],
                     sortBy: 'datetime',
                     sortDirection: 'desc',
@@ -291,10 +256,9 @@ export const siteAreasConfig: PMTilesLayerProps = {
                     fieldLabel: 'Site Notes',
                     stacAsset: 'gw_notes',
                     displayAs: 'table',
-                    lazy: true,
                     displayFields: [
                         { field: 'datetime', label: 'Date', transform: formatNoteDate },
-                        { field: 'note', label: 'Note', transform: formatNoteText },
+                        { field: 'note', label: 'Note' },
                     ],
                     sortBy: 'datetime',
                     sortDirection: 'desc',

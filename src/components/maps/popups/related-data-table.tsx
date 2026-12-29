@@ -119,7 +119,7 @@ export function RelatedDataTable({
     return (
         <>
         <Table>
-            <TableHeader className="sticky top-0 bg-card z-10 shadow-sm">
+            <TableHeader>
                 {table.getHeaderGroups().map(hg => (
                     <TableRow key={hg.id}>
                         {hg.headers.map(header => {
