@@ -20,7 +20,7 @@ const compressors: Compressors = { ZSTD: input => decompressZstd(input) };
 const FOOTER_FETCH = 64 * 1024;
 const MAX_CACHED_FOOTERS = 64;
 
-function parseUtcDate(value: string): Date | null {
+export function parseUtcDate(value: string): Date | null {
     const trimmed = value.trim();
     if (!trimmed) return null;
     // Bare ISO date-times (e.g. DuckDB CAST(ts AS VARCHAR) "2024-01-01 00:00:00") parse as local

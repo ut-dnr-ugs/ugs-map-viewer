@@ -1,6 +1,7 @@
 import {
     GROUNDWATER_LOGS_BASE_URL,
 } from "@/lib/constants";
+import { parseUtcDate } from "@/lib/parquet-rows";
 import { LayerProps, PMTilesLayerProps } from "@/lib/types/mapping-types";
 import { GroundwaterChartPreview } from "../../-components/groundwater-chart-preview";
 
@@ -16,17 +17,54 @@ import { GroundwaterChartPreview } from "../../-components/groundwater-chart-pre
 // readings stay downloadable from the item.
 // ============================================================================
 
-// One formatter for every cell: building one per call cost seconds on a long table.
-const utcDate = new Intl.DateTimeFormat(undefined, { timeZone: 'UTC' });
+// Hoisted formatters: building one per cell costs seconds on long related tables.
+const utcDate = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'UTC',
+    month: '2-digit',
+    day: '2-digit',
+    year: 'numeric',
+});
+const utcDateTime = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'UTC',
+    month: '2-digit',
+    day: '2-digit',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+});
+
+export type DateInput = string | number | Date | null | undefined;
+
+function toUtcDate(v: DateInput): Date | null {
+    if (v == null || v === '') return null;
+    if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v;
+    if (typeof v === 'number') {
+        const d = new Date(v);
+        return Number.isNaN(d.getTime()) ? null : d;
+    }
+    return parseUtcDate(v);
+}
 
 /**
- * Format a date in UTC so date-only values don't roll back to the previous day
- * in timezones west of UTC.
+ * Format a date in UTC (MM/DD/YYYY) so date-only values don't roll back to the
+ * previous day in timezones west of UTC.
  */
-export const formatDate = (v: unknown): string => {
+export const formatDate = (v: DateInput): string => {
     if (v == null || v === '') return '—';
-    const d = v instanceof Date ? v : new Date(typeof v === 'number' ? v : String(v));
-    return Number.isNaN(d.getTime()) ? String(v) : utcDate.format(d);
+    const d = toUtcDate(v);
+    return d ? utcDate.format(d) : String(v);
+};
+
+/**
+ * Format a note timestamp as a plain UTC string (`MM/DD/YYYY` when midnight, or
+ * `MM/DD/YYYY, H:MM AM` when a time is present) so sorting and CSV export stay clean.
+ */
+export const formatNoteDate = (v: DateInput): string => {
+    if (v == null || v === '') return '—';
+    const d = toUtcDate(v);
+    if (!d) return String(v);
+    const hasTime = d.getUTCHours() !== 0 || d.getUTCMinutes() !== 0 || d.getUTCSeconds() !== 0;
+    return hasTime ? utcDateTime.format(d) : utcDate.format(d);
 };
 
 const createLogLinkTransform = (label: string) => (value: unknown) => {
@@ -77,9 +115,9 @@ export const monitoringLocationsConfig: PMTilesLayerProps = {
                 'WIN': { field: 'win', type: 'number' },
                 'USGS ID': { field: 'usgs_id', type: 'string' },
                 'Water Right': { field: 'wrnum', type: 'string' },
-                'Geophysical Log': { field: 'linkgeophysicallog', type: 'string' },
-                'Lithologic Log': { field: 'linklithologiclog', type: 'string' },
-                'Development Log': { field: 'linkdevelopmentlog', type: 'string' },
+                'Geophysical Log': { field: 'linkgeophysicallog', type: 'string', hideLabel: true },
+                'Lithologic Log': { field: 'linklithologiclog', type: 'string', hideLabel: true },
+                'Development Log': { field: 'linkdevelopmentlog', type: 'string', hideLabel: true },
             },
             linkFields: {
                 linkgeophysicallog: {
@@ -152,7 +190,7 @@ export const monitoringLocationsConfig: PMTilesLayerProps = {
                         { field: 'lithologydepthfrom', label: 'From (ft)', format: 'number' },
                         { field: 'lithologydepthto', label: 'To (ft)', format: 'number' },
                         { field: 'lithologydescription', label: 'Description' },
-                        { field: 'observationmethod', label: 'Observation Method' },
+                        { field: 'observationmethod', label: 'Method' },
                     ],
                     sortBy: 'lithologydepthfrom',
                     sortDirection: 'asc',
@@ -160,9 +198,9 @@ export const monitoringLocationsConfig: PMTilesLayerProps = {
                 {
                     fieldLabel: 'Field Notes',
                     stacAsset: 'gw_notes',
-                    displayAs: 'outline',
+                    displayAs: 'table',
                     displayFields: [
-                        { field: 'datetime', label: 'Date', transform: formatDate },
+                        { field: 'datetime', label: 'Date', transform: formatNoteDate },
                         { field: 'note', label: 'Note' },
                     ],
                     sortBy: 'datetime',
@@ -200,7 +238,7 @@ export const siteAreasConfig: PMTilesLayerProps = {
                 'Description': { field: 'sitedescription', type: 'string' },
                 'Point of Diversion (POD)': { field: 'pod', type: 'string' },
                 'Notes': { field: 'notes', type: 'string' },
-                'Additional Information': { field: 'linkadditionalinfo', type: 'string' },
+                'Additional Information': { field: 'linkadditionalinfo', type: 'string', hideLabel: true },
             },
             linkFields: {
                 linkadditionalinfo: {
@@ -219,9 +257,9 @@ export const siteAreasConfig: PMTilesLayerProps = {
                 {
                     fieldLabel: 'Site Notes',
                     stacAsset: 'gw_notes',
-                    displayAs: 'outline',
+                    displayAs: 'table',
                     displayFields: [
-                        { field: 'datetime', label: 'Date', transform: formatDate },
+                        { field: 'datetime', label: 'Date', transform: formatNoteDate },
                         { field: 'note', label: 'Note' },
                     ],
                     sortBy: 'datetime',

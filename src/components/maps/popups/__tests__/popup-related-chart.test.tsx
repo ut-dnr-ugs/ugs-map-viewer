@@ -1,9 +1,16 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { PopupContentDisplay } from '../popup-content-display';
 import type { ExtendedFeature, LayerContentProps } from '../types';
+
+vi.mock('@/components/ui/link', () => ({
+    Link: ({ to, children, className }: { to: string; children: React.ReactNode; className?: string }) => (
+        <a href={to} className={className}>{children}</a>
+    ),
+    isHttpUrl: (v: string | null | undefined) => typeof v === 'string' && /^https?:\/\//i.test(v),
+}));
 
 // React test environment flag
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -93,5 +100,35 @@ describe('PopupContentDisplay with chart related table', () => {
         const chart = container.querySelector('[data-testid="dummy-hydrograph-chart"]');
         expect(chart).not.toBeNull();
         expect(chart?.textContent).toBe('Hydrograph Chart Mockup');
+    });
+
+    it('suppresses redundant property title when hideLabel is true', () => {
+        const feature: ExtendedFeature = {
+            type: 'Feature',
+            namespace: 'Well & Spring Locations',
+            geometry: { type: 'Point', coordinates: [-112, 40] },
+            properties: { linklog: 'test-log.pdf' },
+        };
+        const layer: LayerContentProps = {
+            groupLayerTitle: 'Groundwater',
+            layerTitle: 'Well & Spring Locations',
+            sourceCRS: 'EPSG:4326',
+            visible: true,
+            features: [feature],
+            popupFields: {
+                'Geophysical Log': { field: 'linklog', type: 'string', hideLabel: true },
+            },
+            linkFields: {
+                linklog: {
+                    transform: (v: string) => [{ label: 'Geophysical Log', href: `https://example.com/${v}` }],
+                },
+            },
+        };
+
+        const { container } = renderComponent(<PopupContentDisplay layer={layer} feature={feature} />);
+        expect(container.querySelector('p')).toBeNull();
+        const anchor = container.querySelector('a');
+        expect(anchor?.textContent).toBe('Geophysical Log');
+        expect(anchor?.getAttribute('href')).toBe('https://example.com/test-log.pdf');
     });
 });
