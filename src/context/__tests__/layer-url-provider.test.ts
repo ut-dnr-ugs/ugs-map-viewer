@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { hasActiveChildren, getDefaultGroupVisibility, enforceVariantExclusivity, computeExclusiveSelection, renameFormerTitles } from '../layer-url-provider';
+import { hasActiveChildren, getDefaultGroupVisibility, enforceVariantExclusivity, computeExclusiveSelection, renameFormerTitles, getAllValidTitles } from '../layer-url-provider';
 import type { LayerProps, GroupLayerProps } from '@/lib/types/mapping-types';
 
 const wmsLayer = (title: string, visible = false): LayerProps => ({
@@ -20,11 +20,16 @@ const group = (
   layers,
 });
 
-const variantGroup = (title: string, layers: LayerProps[]): GroupLayerProps => ({
+const variantGroup = (
+  title: string,
+  layers: LayerProps[],
+  companionLayers?: LayerProps[],
+): GroupLayerProps => ({
   type: 'group',
   title,
   variantSelector: true,
   layers,
+  ...(companionLayers ? { companionLayers } : {}),
 });
 
 describe('hasActiveChildren', () => {
@@ -177,5 +182,48 @@ describe('renameFormerTitles', () => {
   it('maps a renamed layer\'s former title in an old link to its current title', () => {
     const layers = [group('Resources', [{ ...wmsLayer('Geo-Region Carbon Storage Ranking'), formerTitles: ['Geo-region Carbon Storage Ranking'] }])];
     expect(renameFormerTitles(layers, ['Geo-region Carbon Storage Ranking', 'Other'])).toEqual(['Geo-Region Carbon Storage Ranking', 'Other']);
+  });
+
+  it('maps former titles on companion layers too', () => {
+    const layers = [
+      variantGroup(
+        'Disp',
+        [wmsLayer('Cumulative', true)],
+        [{ ...wmsLayer('InSAR Coherence Mask'), formerTitles: ['Old Mask Name'] }],
+      ),
+    ];
+    expect(renameFormerTitles(layers, ['Old Mask Name'])).toEqual(['InSAR Coherence Mask']);
+  });
+});
+
+describe('companionLayers URL state', () => {
+  const dispWithMask = variantGroup(
+    'Disp',
+    [wmsLayer('Cumulative', true), wmsLayer('Yearly')],
+    [wmsLayer('InSAR Coherence Mask')],
+  );
+
+  it('enforceVariantExclusivity preserves a selected companion alongside one variant', () => {
+    expect(enforceVariantExclusivity([dispWithMask], ['Cumulative', 'InSAR Coherence Mask']))
+      .toEqual(['Cumulative', 'InSAR Coherence Mask']);
+  });
+
+  it('enforceVariantExclusivity collapses multiple variants while keeping companion layers', () => {
+    expect(enforceVariantExclusivity([dispWithMask], ['Yearly', 'Cumulative', 'InSAR Coherence Mask']))
+      .toEqual(['Cumulative', 'InSAR Coherence Mask']);
+  });
+
+  it('hasActiveChildren detects a URL-selected companion layer', () => {
+    const offGroup = variantGroup('Disp', [wmsLayer('Cumulative')], [wmsLayer('InSAR Coherence Mask')]);
+    expect(hasActiveChildren([offGroup], new Set(['InSAR Coherence Mask']))).toBe(true);
+  });
+
+  it('getDefaultGroupVisibility derives visible when a companion layer is URL-selected', () => {
+    const offGroup = variantGroup('Disp', [wmsLayer('Cumulative')], [wmsLayer('InSAR Coherence Mask')]);
+    expect(getDefaultGroupVisibility([offGroup], new Set(['InSAR Coherence Mask'])).get('Disp')).toBe(true);
+  });
+
+  it('getAllValidTitles includes companion layer titles so URL pruning keeps them', () => {
+    expect(getAllValidTitles([dispWithMask]).has('InSAR Coherence Mask')).toBe(true);
   });
 });

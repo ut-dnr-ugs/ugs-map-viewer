@@ -12,9 +12,9 @@ import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown } fro
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatNumeric } from '@/lib/utils';
-import type { DisplayField } from '@/lib/types/mapping-types';
+import type { DisplayField, RelatedRow } from '@/lib/types/mapping-types';
 
-type Row = Record<string, unknown>;
+type Row = RelatedRow;
 
 // A station can have years of readings; the DOM holds one page of them.
 const PAGE_SIZE = 50;
@@ -45,7 +45,7 @@ function sortKey(raw: unknown): number | string | undefined {
 function renderCell(df: DisplayField, row: Row, allRows: Row[]): ReactNode {
     const formatted = formatNumeric(row[df.field], df.format);
     const final = df.transform ? df.transform(formatted, row, allRows) : formatted;
-    return final || 'N/A';
+    return final != null && final !== '' ? final : 'N/A';
 }
 
 /**

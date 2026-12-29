@@ -15,7 +15,7 @@ import { findPMTilesLayerByTitle, flattenLeaves, isPMTilesLayer } from '@/lib/ma
 import { useGetLayerConfigsData } from '@/hooks/use-get-layer-configs';
 import { renderDisplacementLayerPanel } from '@/routes/_map/hazards-review/-components/popups/displacement-layer-panel';
 import { DisplacementLegend } from '@/routes/_map/hazards-review/-components/popups/displacement-legend';
-import { useDisplacementVectorFilter } from '@/routes/_map/hazards-review/-components/popups/displacement-vector-filters';
+import { useDisplacementVectorFilter } from './displacement-vector-filters';
 import { DISPLACEMENT_TYPES, type DisplacementType } from '@/routes/_map/hazards-review/-components/popups/displacement-layers';
 import { RENDER_ID_BY_TYPE } from './use-review-displacement';
 
@@ -92,7 +92,7 @@ export function FeatureCommentsForPopup({ layerTitle, properties }: {
   layerTitle: string;
   properties: GeoJsonProperties;
 }) {
-  const layers = useGetLayerConfigsData('review-stac') ?? [];
+  const layers = useGetLayerConfigsData() ?? [];
   const layer = findPMTilesLayerByTitle(layers, layerTitle);
   if (!layer?.stacItemId) return null;
   return (
@@ -106,7 +106,7 @@ export function FeatureCommentsForPopup({ layerTitle, properties }: {
 
 /** Map filter for the displacement layer: the InSAR panel's expression for the active type. */
 export function useDisplacementFilterOverride(): Record<string, ExpressionSpecification> {
-  const layers = useGetLayerConfigsData('review-stac') ?? [];
+  const layers = useGetLayerConfigsData() ?? [];
   const layer = flattenLeaves(layers, isPMTilesLayer).find((l) => l.stacItemId === DISPLACEMENT_ITEM_ID);
   const expr = useDisplacementVectorFilter(useActiveType(layer));
   return layer?.title ? { [layer.title]: expr } : {};

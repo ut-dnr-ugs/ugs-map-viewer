@@ -12,6 +12,14 @@ export const DISPLACEMENT_TYPE_NAME = 'hazards:hazards_displacement_insar_review
 // HazardsReviewLayers to attach the group-level filter slot.
 export const LAND_SUBSIDENCE_GROUP_TITLE = 'Land Subsidence'
 
+// Shared plain-language explainer for the temporal coherence `(i)` popover shown
+// in both the Data quality filters and the InSAR Coherence Mask companion toggle.
+export const TEMPORAL_COHERENCE_INFO = {
+    title: 'Temporal coherence',
+    ariaLabel: 'What is temporal coherence?',
+    body: 'Temporal coherence ranges from 0 to 1 and reflects measurement reliability; values close to 1 are more reliable. Temporal coherence drops if the ground surface changes between satellite passes due to seasonal snow, farming, vegetation changes, construction, wildfires, and soil moisture change, among other processes.',
+} as const
+
 interface DisplacementLayerEntry {
     type: DisplacementTypeValue
     styleName: string

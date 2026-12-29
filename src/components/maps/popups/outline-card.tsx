@@ -1,11 +1,11 @@
 import { cn, formatNumeric } from '@/lib/utils'
-import type { DisplayField } from '@/lib/types/mapping-types'
+import type { DisplayField, RelatedRow } from '@/lib/types/mapping-types'
 
 export interface OutlineCardProps {
   recordIndex: number
   totalRecords: number
-  row: Record<string, unknown>
-  allRows?: Record<string, unknown>[]
+  row: RelatedRow
+  allRows?: RelatedRow[]
   displayFields?: DisplayField[]
   className?: string
 }
