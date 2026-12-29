@@ -13,7 +13,7 @@ import type { LayerContentProps, ExtendedFeature } from '@/components/maps/popup
 import { QueryResultsTable } from '@/components/data-table/query-results-table'
 import { useGetLayerConfigsData } from '@/hooks/use-get-layer-configs'
 import { useLayerUrl } from '@/context/layer-url-provider'
-import { flattenDataLayersWithAncestors, isPMTilesLayer, resolveLeafVisibility } from '@/lib/map/layer-utils'
+import { flattenDataLayersWithAncestors, getGroupChildren, isGroupLayer, isPMTilesLayer, resolveLeafVisibility } from '@/lib/map/layer-utils'
 import { useMapUrlSync, type ViewMode } from '@/hooks/use-map-url-sync'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { PopupContentWithPagination } from '@/components/maps/popups/popup-content-with-pagination'
@@ -80,8 +80,8 @@ async function fetchLegendDataForVisibleLayers(
   const getVisibleWmsLayers = (layerArray: LayerProps[]): VisibleWmsLayer[] => {
     const visible: VisibleWmsLayer[] = []
     for (const layer of layerArray) {
-      if (layer.type === 'group' && 'layers' in layer) {
-        visible.push(...getVisibleWmsLayers(layer.layers || []))
+      if (isGroupLayer(layer)) {
+        visible.push(...getVisibleWmsLayers(getGroupChildren(layer)))
       } else if (layer.type === 'wms' && displayedTitles.has(layer.title || '')) {
         const wmsLayer = layer as WMSLayerProps
         const sublayer = wmsLayer.sublayers?.[0]
@@ -100,9 +100,9 @@ async function fetchLegendDataForVisibleLayers(
   const getVisibleCogLayers = (layerArray: LayerProps[]): COGLayerProps[] => {
     const visible: COGLayerProps[] = []
     for (const layer of layerArray) {
-      if (layer.type === 'group' && 'layers' in layer) {
-        visible.push(...getVisibleCogLayers(layer.layers || []))
-      } else if (layer.type === 'cog' && layer.visible) {
+      if (isGroupLayer(layer)) {
+        visible.push(...getVisibleCogLayers(getGroupChildren(layer)))
+      } else if (layer.type === 'cog' && displayedTitles.has(layer.title || '')) {
         visible.push(layer as COGLayerProps)
       }
     }
@@ -112,8 +112,8 @@ async function fetchLegendDataForVisibleLayers(
   const getVisiblePmtilesLayers = (layerArray: LayerProps[]): PMTilesLayerProps[] => {
     const visible: PMTilesLayerProps[] = []
     for (const layer of layerArray) {
-      if (layer.type === 'group' && 'layers' in layer) {
-        visible.push(...getVisiblePmtilesLayers(layer.layers || []))
+      if (isGroupLayer(layer)) {
+        visible.push(...getVisiblePmtilesLayers(getGroupChildren(layer)))
       } else if (isPMTilesLayer(layer) && displayedTitles.has(layer.title || '')) {
         visible.push(layer)
       }
@@ -251,14 +251,26 @@ async function fetchLegendDataForVisibleLayers(
     }
   }
 
-  // COG raster colorbars — fetch embedded stats / STAC stats, build a horizontal ramp
+  // COG raster legends — discrete STAC legend swatches or continuous colorbars
   for (const cogLayer of visibleCogLayers) {
     try {
-      const meta = await loadCogMetadata(cogLayer.cogUrl, cogLayer.stacUrl)
-      if (!meta) continue
-      const range = deriveRange(meta, cogLayer.stretchMode ?? 'minmax')
+      if (cogLayer.legend?.length) {
+        const symbols = cogLayer.legend.map((entry) => ({
+          label: entry.label,
+          svgHtml: swatchSvgHtml(entry.shape ?? 'fill', entry.color, entry.stroke ?? '#444444'),
+        }))
+        results.push({ layerTitle: cogLayer.title, symbols })
+        continue
+      }
+      if (!cogLayer.colorStops?.length) continue
+      let resolvedRange = cogLayer.rescale ?? null
+      if (!resolvedRange) {
+        const meta = await loadCogMetadata(cogLayer.cogUrl, cogLayer.stacUrl)
+        if (!meta) continue
+        resolvedRange = deriveRange(meta, cogLayer.stretchMode ?? 'minmax')
+      }
       const n = cogLayer.colorStops.length
-      const [rmin, rmax] = range
+      const [rmin, rmax] = resolvedRange
       const symbolizers: Symbolizer[] = [{
         Raster: {
           colormap: {
@@ -272,7 +284,7 @@ async function fetchLegendDataForVisibleLayers(
           },
         },
       }]
-      const svg = createRasterSymbol(symbolizers, { unit: cogLayer.legendUnit, range })
+      const svg = createRasterSymbol(symbolizers, { unit: cogLayer.legendUnit, range: resolvedRange })
       const svgHeight = parseFloat(svg.getAttribute('height') ?? '40') || 40
       // Drop the `width="100%"` attribute — svgToImage rasterizes the SVG standalone, so a percentage
       // width has no parent to resolve against. Without an explicit width the colorbar collapses.

@@ -159,6 +159,17 @@ interface BaseLayerProps {
     sectionHeading?: string;
     /** Titles this layer had before a rename, so old links and description rows still find it. */
     formerTitles?: string[];
+    /** Optional `(i)` info popover displayed beside a companion layer toggle in the layer list. */
+    infoPopover?: {
+        title: string;
+        body: string;
+        ariaLabel?: string;
+    };
+    /**
+     * Non-exclusive companion overlays shown as compact toggle rows inside this
+     * layer or group's controls. Stacked above the primary layer on the map.
+     */
+    companionLayers?: LayerProps[];
 }
 
 export interface WMSLayerProps extends BaseLayerProps {
@@ -180,16 +191,37 @@ export interface ArcGISMapServerLayerProps extends BaseLayerProps {
     url: string;
 }
 
+/** Exact integer pixel value -> [r, g, b, a] (0..255) colormap for discrete/categorical COGs. */
+export type RasterColormap = Readonly<Record<string, readonly [number, number, number, number]>>;
+
 export interface COGLayerProps extends BaseLayerProps {
     type: 'cog';
-    /** HTTP(S) URL to the COG file. */
+    /** HTTP(S) URL to the COG file (unsigned key URL when backed by a signed-URL resolver). */
     cogUrl: string;
-    /** Optional STAC item URL. Used as fallback if COG has no embedded stats (gdal_edit -stats). */
+    /** STAC item id when resolved from a STAC catalog (used for companion/plugin lookups). */
+    stacItemId?: string;
+    /** Optional STAC collection id (layer name for versioned raster editions under ugs-rasters). */
+    stacCollectionId?: string;
+    /** Optional STAC item URL. Used to resolve data/renders or as fallback if COG has no embedded stats. */
     stacUrl?: string;
+    /** Optional direct STAC item URL to hydrate via resolveStacLayerTree. */
+    stacItemUrl?: string;
     /** Dynamic stretch from COG-embedded stats (or STAC fallback). 'minmax' = [min, max]. 'sigma' = mean ± 2σ. */
     stretchMode?: 'minmax' | 'sigma';
-    /** Viridis-like hex color stops, low → high. */
-    colorStops: string[];
+    /** Explicit stretch domain [min, max] (from STAC `ugs:renders` `rescale`). Skips stats fetch when set. */
+    rescale?: [number, number];
+    /** Viridis-like hex color stops, low → high (continuous/stepped ramps). */
+    colorStops?: string[];
+    /** Named colormap scheme (from STAC `ugs:renders` `colormap_name`, e.g. 'viridis'). */
+    colormapName?: string;
+    /** Exact value -> RGBA lookup for categorical/mask rasters (from STAC `ugs:renders` `colormap`). */
+    colormap?: RasterColormap;
+    /** Explicit nodata pixel value (rendered transparent in discrete colormap mode). */
+    nodata?: number;
+    /** Explicit legend swatches (from STAC `ugs:renders` `legend`) for discrete/categorical rasters. */
+    legend?: LegendEntry[];
+    /** WGS84 [west, south, east, north] extent from STAC bbox, used for zoom-to-layer. */
+    bbox?: [number, number, number, number];
     /** Linear interpolation between stops; false = stepped. */
     continuous?: boolean;
     /** Reverse color order. */
@@ -379,6 +411,13 @@ export interface GroupLayerProps extends BaseLayerProps {
      * without this flag render unchanged.
      */
     variantSelector?: boolean;
+    /**
+     * Non-exclusive companion overlays shown as compact toggle rows inside a
+     * `variantSelector` group (e.g. InSAR coherence mask alongside displacement
+     * contours). Stacked above primary variants on the map, unaffected by
+     * variant switching, and cleared when the group is toggled off.
+     */
+    companionLayers?: LayerProps[];
 }
 
 

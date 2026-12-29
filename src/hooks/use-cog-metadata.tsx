@@ -3,6 +3,7 @@ import type { GeoTIFF } from 'geotiff'
 import type { Polygon } from 'geojson'
 import type { COGLayerProps } from '@/lib/types/mapping-types'
 import { convertCoordinate } from '@/lib/map/conversion-utils'
+import { cogNeedsRange, resolveCogUrl } from '@/lib/map/cog/setup'
 import { queryKeys } from '@/lib/query-keys'
 
 export interface CogMetadata {
@@ -30,33 +31,45 @@ const STATIC_QUERY_OPTS = {
  * Reads pixel stats + grid info embedded in the COG via `gdal_edit -stats` (TIFF GDAL_METADATA tags).
  * Single source of truth — no STAC drift. Falls back to STAC URL if COG has no embedded stats.
  */
-export function useCogMetadata(cogUrl?: string, stacFallbackUrl?: string) {
+export function useCogMetadata(cogUrl?: string, stacFallbackUrl?: string, enabled = true) {
     return useQuery<CogMetadata | null>({
         queryKey: queryKeys.cog.metadata(cogUrl, stacFallbackUrl),
-        enabled: !!cogUrl,
+        enabled: enabled && !!cogUrl,
         ...STATIC_QUERY_OPTS,
         queryFn: () => loadCogMetadata(cogUrl!, stacFallbackUrl),
     })
 }
 
-/** Resolves a COG layer's render range from embedded stats / STAC. Returns undefined while loading or on fetch failure. */
-export function useCogRange(layer: COGLayerProps): [number, number] | undefined {
-    const { data } = useCogMetadata(layer.cogUrl, layer.stacUrl)
-    if (!data) return undefined
+/** Resolves a COG layer's render range from STAC rescale, embedded stats, or STAC fallback. */
+export function useCogRange(layer: COGLayerProps, enabled = true): [number, number] | undefined {
+    const needsStats = enabled && cogNeedsRange(layer) && !layer.rescale
+    const { data } = useCogMetadata(layer.cogUrl, layer.stacUrl, needsStats)
+    if (layer.rescale) return layer.rescale
+    if (!needsStats || !data) return undefined
     return deriveRange(data, layer.stretchMode ?? 'minmax')
 }
 
-// Module-level cache so repeated fromUrl(cogUrl) calls share a parsed GeoTIFF instance
-// (header range read happens once per URL across hook + non-hook callers).
+// Bounded cache keyed by the RESOLVED URL (including signed-URL query string), so a rotating
+// review-bucket signature never poisons the cache with an expired GeoTIFF instance.
+const MAX_TIFF_CACHE = 16
 const tiffCache = new Map<string, Promise<GeoTIFF>>()
-function getTiff(cogUrl: string): Promise<GeoTIFF> {
-    let p = tiffCache.get(cogUrl)
+async function getTiff(cogUrl: string): Promise<{ tiff: GeoTIFF; resolved: string }> {
+    const resolved = await resolveCogUrl(cogUrl)
+    let p = tiffCache.get(resolved)
     if (!p) {
-        // geotiff loads with the first COG layer, not on every page
-        p = import('geotiff').then(({ fromUrl }) => fromUrl(cogUrl)).catch(err => { tiffCache.delete(cogUrl); throw err })
-        tiffCache.set(cogUrl, p)
+        if (tiffCache.size >= MAX_TIFF_CACHE) {
+            const oldest = tiffCache.keys().next().value
+            if (oldest !== undefined) tiffCache.delete(oldest)
+        }
+        p = import('geotiff').then(({ fromUrl }) => fromUrl(resolved)).catch(err => {
+            if (tiffCache.get(resolved) === p) {
+                tiffCache.delete(resolved)
+            }
+            throw err
+        })
+        tiffCache.set(resolved, p)
     }
-    return p
+    return { tiff: await p, resolved }
 }
 
 /** One-shot fetch of COG metadata. Exported so non-hook callers (e.g. popup zoom handler) can use it. */
@@ -68,8 +81,10 @@ export async function loadCogMetadata(cogUrl: string, stacFallbackUrl?: string):
 }
 
 async function readCogMetadata(cogUrl: string): Promise<CogMetadata | null> {
+    let resolvedKey: string | undefined
     try {
-        const tiff = await getTiff(cogUrl)
+        const { tiff, resolved } = await getTiff(cogUrl)
+        resolvedKey = resolved
         const image = await tiff.getImage(0)
         const md = await image.getGDALMetadata(0)
         if (!md) return null
@@ -94,6 +109,7 @@ async function readCogMetadata(cogUrl: string): Promise<CogMetadata | null> {
 
         return { minimum: min, maximum: max, mean, stddev, pixelSize, origin, epsg }
     } catch {
+        if (resolvedKey) tiffCache.delete(resolvedKey)
         return null
     }
 }

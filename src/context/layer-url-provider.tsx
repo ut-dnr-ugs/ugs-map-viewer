@@ -2,7 +2,7 @@ import { createContext, useContext, useCallback, ReactNode, useMemo, useEffect, 
 import { useSearch, useNavigate, useLocation } from '@tanstack/react-router';
 import { LayerProps } from '@/lib/types/mapping-types';
 import { useGetLayerConfigsData } from '@/hooks/use-get-layer-configs';
-import { findAncestorGroupTitles } from '@/lib/map/layer-utils';
+import { findAncestorGroupTitles, getGroupChildren, isGroupLayer } from '@/lib/map/layer-utils';
 
 type ActiveFilters = Record<string, string>;
 
@@ -39,12 +39,12 @@ interface LayerUrlContextType {
 
 const LayerUrlContext = createContext<LayerUrlContextType | undefined>(undefined);
 
-const getAllValidTitles = (layers: LayerProps[]): Set<string> => {
+export const getAllValidTitles = (layers: LayerProps[]): Set<string> => {
     const titles = new Set<string>();
     layers.forEach(layer => {
         if (layer.title) titles.add(layer.title);
-        if (layer.type === 'group' && 'layers' in layer && layer.layers) {
-            getAllValidTitles(layer.layers).forEach(t => titles.add(t));
+        if (isGroupLayer(layer)) {
+            getAllValidTitles(getGroupChildren(layer)).forEach(t => titles.add(t));
         }
     });
     return titles;
@@ -56,8 +56,8 @@ const getFormerTitleMap = (layers: LayerProps[]): Map<string, string> => {
     layers.forEach(layer => {
         const { title } = layer;
         if (title) layer.formerTitles?.forEach(old => map.set(old, title));
-        if (layer.type === 'group' && 'layers' in layer && layer.layers) {
-            getFormerTitleMap(layer.layers).forEach((t, old) => map.set(old, t));
+        if (isGroupLayer(layer)) {
+            getFormerTitleMap(getGroupChildren(layer)).forEach((t, old) => map.set(old, t));
         }
     });
     return map;
@@ -72,8 +72,8 @@ export const renameFormerTitles = (layers: LayerProps[], selected: string[]): st
 const getDefaultSelected = (layers: LayerProps[]): string[] => {
     const selected: string[] = [];
     layers.forEach(layer => {
-        if (layer.type === 'group' && 'layers' in layer && layer.layers) {
-            selected.push(...getDefaultSelected(layer.layers));
+        if (isGroupLayer(layer)) {
+            selected.push(...getDefaultSelected(getGroupChildren(layer)));
         } else if (layer.visible && layer.title) {
             selected.push(layer.title);
         }
@@ -92,8 +92,8 @@ export const enforceVariantExclusivity = (layers: LayerProps[], selected: string
     const drop = new Set<string>();
     const walk = (nodes: LayerProps[]): void => {
         for (const node of nodes) {
-            if (node.type !== 'group' || !('layers' in node) || !node.layers) continue;
-            if (node.variantSelector) {
+            if (!isGroupLayer(node)) continue;
+            if (node.variantSelector && node.layers) {
                 const selectedChildren = node.layers.filter(c => c.title && selectedSet.has(c.title));
                 if (selectedChildren.length > 1) {
                     const keep = selectedChildren.find(c => c.visible) ?? selectedChildren[0];
@@ -102,7 +102,7 @@ export const enforceVariantExclusivity = (layers: LayerProps[], selected: string
                     }
                 }
             }
-            walk(node.layers);
+            walk(getGroupChildren(node));
         }
     };
     walk(layers);
@@ -139,8 +139,8 @@ export const computeExclusiveSelection = (
 // Check if a group has any visible (config default) or URL-selected children
 export const hasActiveChildren = (layers: LayerProps[], selectedTitles: Set<string>): boolean =>
     layers.some(layer => {
-        if (layer.type === 'group' && 'layers' in layer && layer.layers) {
-            return hasActiveChildren(layer.layers, selectedTitles);
+        if (isGroupLayer(layer)) {
+            return hasActiveChildren(getGroupChildren(layer), selectedTitles);
         }
         return layer.visible === true || selectedTitles.has(layer.title || '');
     });
@@ -151,15 +151,16 @@ export const hasActiveChildren = (layers: LayerProps[], selectedTitles: Set<stri
 export const getDefaultGroupVisibility = (layers: LayerProps[], selectedTitles: Set<string>): Map<string, boolean> => {
     const visibility = new Map<string, boolean>();
     layers.forEach(layer => {
-        if (layer.type === 'group' && layer.title && 'layers' in layer && layer.layers) {
+        if (isGroupLayer(layer) && layer.title) {
+            const children = getGroupChildren(layer);
             visibility.set(
                 layer.title,
                 layer.visible !== undefined
                     ? layer.visible
-                    : hasActiveChildren(layer.layers, selectedTitles)
+                    : hasActiveChildren(children, selectedTitles)
             );
             // Recurse for nested groups
-            getDefaultGroupVisibility(layer.layers, selectedTitles).forEach((v, k) => visibility.set(k, v));
+            getDefaultGroupVisibility(children, selectedTitles).forEach((v, k) => visibility.set(k, v));
         }
     });
     return visibility;

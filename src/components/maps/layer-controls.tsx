@@ -9,7 +9,8 @@ import { LayerDescriptionAccordion } from '@/components/maps/layer-description-a
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/query-keys';
 import { ParquetDownloadMenu } from '@/components/maps/parquet-download-menu';
-import type { RelatedTable } from '@/lib/types/mapping-types';
+import { CompanionLayerToggleRow } from '@/hooks/use-custom-layerlist';
+import type { LayerProps, RelatedTable } from '@/lib/types/mapping-types';
 
 interface LayerControlsProps {
     handleZoomToLayer: () => void;
@@ -41,6 +42,8 @@ interface LayerControlsProps {
     filtersContent?: React.ReactNode;
     /** Optional layer-scoped stats / charts UI. When provided, adds a Stats toggle to the button row and a collapsible panel below. */
     statsContent?: React.ReactNode;
+    /** Optional non-exclusive companion overlays (rendered as compact toggle rows inside the controls). */
+    companionLayers?: LayerProps[];
     /** Optional SLD style name forwarded to the legend so it matches the styled map tiles. */
     styleName?: string;
     /** Start the Filters panel expanded. Used by variantSelector surfaces, whose stats live in the Filters slot and would otherwise re-collapse on every surface switch (the active child remounts). */
@@ -86,6 +89,7 @@ const LayerControls: React.FC<LayerControlsProps> = ({
     disableExport = false,
     filtersContent,
     statsContent,
+    companionLayers,
     styleName,
     defaultFiltersOpen = false,
 }) => {
@@ -250,6 +254,13 @@ const LayerControls: React.FC<LayerControlsProps> = ({
             </div>
 
             <div>
+                {companionLayers && companionLayers.length > 0 && (
+                    <div className="mt-1 mb-2 rounded border border-border/60 bg-muted/30 p-1.5">
+                        {companionLayers.map(c => (
+                            <CompanionLayerToggleRow key={c.title} layer={c} />
+                        ))}
+                    </div>
+                )}
                 <LayerDescriptionAccordion
                     isOpen={infoPressed}
                     description={cleanDescription}

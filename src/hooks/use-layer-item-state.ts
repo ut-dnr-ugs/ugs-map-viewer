@@ -1,11 +1,51 @@
 import { useLayerUrl } from '@/context/layer-url-provider';
-import { LayerProps } from '@/lib/types/mapping-types';
+import { getGroupChildren, isGroupLayer } from '@/lib/map/layer-utils';
+import { GroupLayerProps, LayerProps } from '@/lib/types/mapping-types';
 
-const getChildLayerTitles = (layer: LayerProps): string[] => {
-    if ('layers' in layer && layer.type === 'group') {
-        return (layer.layers || []).flatMap(child => getChildLayerTitles(child));
+const getPrimaryChildLayerTitles = (layer: LayerProps): string[] => {
+    if (isGroupLayer(layer)) {
+        return (layer.layers || []).flatMap(child => getPrimaryChildLayerTitles(child));
     }
     return layer.title ? [layer.title] : [];
+};
+
+const getAllChildLayerTitles = (layer: LayerProps): string[] => {
+    if (isGroupLayer(layer)) {
+        return getGroupChildren(layer).flatMap(child => getAllChildLayerTitles(child));
+    }
+    return layer.title ? [layer.title] : [];
+};
+
+/**
+ * Pure group checkbox state and Select All / Deselect All target computation.
+ * Companion overlays are opt-in: Select All targets primary children only, while
+ * Deselect All clears both primary and companion children.
+ */
+export const computeGroupSelectionState = (
+    layerConfig: GroupLayerProps,
+    selectedLayerTitles: ReadonlySet<string>,
+) => {
+    const primaryChildTitles = getPrimaryChildLayerTitles(layerConfig);
+    const allChildTitles = getAllChildLayerTitles(layerConfig);
+    const selectedPrimaryCount = primaryChildTitles.filter(t => selectedLayerTitles.has(t)).length;
+    const selectedAllCount = allChildTitles.filter(t => selectedLayerTitles.has(t)).length;
+
+    let groupCheckboxState: 'all' | 'some' | 'none' = 'none';
+    if (selectedPrimaryCount === primaryChildTitles.length && primaryChildTitles.length > 0) {
+        groupCheckboxState = 'all';
+    } else if (selectedAllCount > 0) {
+        groupCheckboxState = 'some';
+    }
+
+    const shouldSelectAll = groupCheckboxState !== 'all';
+    return {
+        groupCheckboxState,
+        isGroupVisible: selectedAllCount > 0,
+        nextToggleAction: {
+            titles: shouldSelectAll ? primaryChildTitles : allChildTitles,
+            select: shouldSelectAll,
+        },
+    };
 };
 
 export const useLayerItemState = (layerConfig: LayerProps) => {
@@ -14,7 +54,7 @@ export const useLayerItemState = (layerConfig: LayerProps) => {
     const title = layerConfig.title || '';
 
     // SINGLE LAYER LOGIC
-    if (layerConfig.type !== 'group') {
+    if (!isGroupLayer(layerConfig)) {
         const isSelected = selectedLayerTitles.has(title);
 
         const handleToggleSelection = (select: boolean) => {
@@ -31,32 +71,22 @@ export const useLayerItemState = (layerConfig: LayerProps) => {
             handleSelectAllToggle: () => { },
         };
     }
+
     // GROUP LAYER LOGIC
-    else {
-        const childTitles = getChildLayerTitles(layerConfig);
-        const selectedChildrenCount = childTitles.filter(t => selectedLayerTitles.has(t)).length;
+    const { groupCheckboxState, isGroupVisible, nextToggleAction } = computeGroupSelectionState(
+        layerConfig,
+        selectedLayerTitles,
+    );
 
-        let groupCheckboxState: 'all' | 'some' | 'none' = 'none';
-        if (selectedChildrenCount === childTitles.length && childTitles.length > 0) {
-            groupCheckboxState = 'all';
-        } else if (selectedChildrenCount > 0) {
-            groupCheckboxState = 'some';
-        }
+    const handleSelectAllToggle = () => {
+        updateLayerSelection(nextToggleAction.titles, nextToggleAction.select);
+    };
 
-        const handleSelectAllToggle = () => {
-            const shouldSelectAll = groupCheckboxState !== 'all';
-            updateLayerSelection(childTitles, shouldSelectAll);
-        };
-
-        // Group is visible on map if any children are selected
-        const isGroupVisible = selectedChildrenCount > 0;
-
-        return {
-            isSelected: false,
-            handleToggleSelection: () => { },
-            isGroupVisible,
-            groupCheckboxState,
-            handleSelectAllToggle,
-        };
-    }
+    return {
+        isSelected: false,
+        handleToggleSelection: () => { },
+        isGroupVisible,
+        groupCheckboxState,
+        handleSelectAllToggle,
+    };
 };
