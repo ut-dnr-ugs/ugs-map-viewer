@@ -10,7 +10,7 @@ import { useGetLayerConfigsData } from '@/hooks/use-get-layer-configs';
  *  LayerFilterPanel keeps in the shared `filters` URL record. */
 export function useReviewVectorFilters(): Record<string, ExpressionSpecification> {
   const filters = useSearch({ from: '/_map', select: (s) => s.filters });
-  const layers = useGetLayerConfigsData('review-stac');
+  const layers = useGetLayerConfigsData();
   return useMemo(() => {
     const out: Record<string, ExpressionSpecification> = {};
     for (const layer of flattenLeaves(layers ?? [], isPMTilesLayer)) {

@@ -15,7 +15,7 @@ import type { ExpressionSpecification } from 'maplibre-gl';
 import { useReviewVectorFilters } from './-components/use-review-vector-filters';
 import { useDisplacementFilterOverride, FeatureCommentsForPopup } from './-components/layer-panels';
 import { useReviewDisplacementSource } from './-components/use-review-displacement';
-import { DisplacementSourceProvider } from '@/routes/_map/hazards-review/-components/popups/displacement-data-source';
+import { DisplacementSourceProvider } from './-components/displacement-data-source';
 import { DisplacementFilterProvider } from '@/routes/_map/hazards-review/-components/popups/displacement-filter-context';
 import { DisplacementAnalysisProvider } from '@/routes/_map/hazards-review/-components/popups/displacement-analysis-context';
 import { DisplacementAnalysisHost } from '@/routes/_map/hazards-review/-components/popups/displacement-analysis-host';

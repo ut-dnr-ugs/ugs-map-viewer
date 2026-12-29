@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { DISPLACEMENT_ITEM_ID, displacementStyleUrls, itemParquetHref, reviewCatalogQueryOptions, type ReviewCatalog } from '@/lib/map/stac/review-catalog-group';
 import { DISPLACEMENT_TYPES, getStyleNameForType, type DisplacementType } from '@/routes/_map/hazards-review/-components/popups/displacement-layers';
-import type { DisplacementDataSource } from '@/routes/_map/hazards-review/-components/popups/displacement-data-source';
+import type { DisplacementDataSource } from './displacement-data-source';
 
 // Which catalog render draws each displacement type. The active render (vector_symbology) picks the type.
 export const RENDER_ID_BY_TYPE: Record<DisplacementType, string> = {

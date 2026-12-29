@@ -7,9 +7,9 @@ import { createContext, useContext } from 'react';
 import type { Polygon } from 'geojson';
 import { withConnection, escapeSql } from '@/lib/duckdb/client';
 import { normalizeRow } from '@/lib/normalize-row';
-import type { DisplacementFeature, DisplacementProps } from './use-displacement-queries';
-import type { SldBin, SldComparison } from './displacement-sld-legend';
-import { isDisplacementType } from './displacement-layers';
+import type { DisplacementFeature, DisplacementProps } from '@/routes/_map/hazards-review/-components/popups/use-displacement-queries';
+import type { SldBin, SldComparison } from '@/routes/_map/hazards-review/-components/popups/displacement-sld-legend';
+import { isDisplacementType } from '@/routes/_map/hazards-review/-components/popups/displacement-layers';
 
 // parquet source also carries the per-GeoServer-style-name GL style URL, so displacement bins (chart
 // breaks + colors) come from the review GL style — never GeoServer SLD.
@@ -37,10 +37,10 @@ export function parseGlStyleBins(style: {
             if (op === 'all' || op === 'any') { e.slice(1).forEach((sub) => walk(sub, into)); return; }
             if (op === '>=' || op === '>' || op === '<=' || op === '<') {
                 const g = e[1], v = e[2];
-                // Styles seeded from the SLD used `value_inch`; the warehouse tiles they style expose
-                // `value_inches`, so published styles now filter on the latter. Accept either.
+                // Accept `value_inches_min` (hazards_displacement_insar), `value_inches` (legacy contours),
+                // and `value_inch` (older SLD-seeded styles).
                 const isValueField = Array.isArray(g) && g[0] === 'get'
-                    && (g[1] === 'value_inch' || g[1] === 'value_inches');
+                    && (g[1] === 'value_inches_min' || g[1] === 'value_inches' || g[1] === 'value_inch');
                 if (isValueField && typeof v === 'number') into.push({ op, value: v });
             }
         };
@@ -96,16 +96,25 @@ export const sourceKey = (s: DisplacementDataSource): string => (s.kind === 'par
  */
 export async function fetchDisplacementFromParquet(parquetUrl: string): Promise<DisplacementFeature[]> {
   // Only the columns the charts/filters need — NOT geom (large WKB; combinedBbox uses the bbox_* cols).
+  // Introspect the parquet schema so both `hazards_displacement_insar` (`value_inches_min`/`max`,
+  // `avg_temp_coh`, `independent_confirmation`) and legacy `hazards_displacement_contours` (`value_inches`) work.
   const rows = await withConnection(async (conn) => {
-    // Cast the date columns to ISO strings — they're timestamps in the parquet and DisplacementProps
+    const escaped = escapeSql(parquetUrl);
+    const desc = await conn.query(`DESCRIBE SELECT * FROM read_parquet('${escaped}')`);
+    const cols = new Set(desc.toArray().map((r) => String(normalizeRow(r.toJSON()).column_name ?? '')));
+    const minExpr = cols.has('value_inches_min') ? 'value_inches_min' : 'value_inches';
+    const maxExpr = cols.has('value_inches_max') ? 'value_inches_max' : minExpr;
+    const confirmedExpr = cols.has('independent_confirmation') ? 'independent_confirmation' : 'NULL';
+    // Cast the date columns to ISO strings — they're dates/timestamps in the parquet and DisplacementProps
     // types them as strings (popups render them verbatim). Without the cast duckdb hands back epoch ms.
-    // Year bucketing reads the int `year` column, not these.
     const res = await conn.query(
       `SELECT location, type, year,
               CAST(start_date AS VARCHAR) AS start_date, CAST(end_date AS VARCHAR) AS end_date,
-              value_inches, data_qual,
+              ${minExpr} AS value_inches_min, ${maxExpr} AS value_inches_max,
+              ${confirmedExpr} AS independent_confirmation,
+              data_qual,
               bbox_xmin, bbox_ymin, bbox_xmax, bbox_ymax
-       FROM read_parquet('${escapeSql(parquetUrl)}')`,
+       FROM read_parquet('${escaped}')`,
     );
     return res.toArray().map((r) => normalizeRow(r.toJSON()));
   });
@@ -125,10 +134,10 @@ export async function fetchDisplacementFromParquet(parquetUrl: string): Promise<
       year: r.year != null ? Number(r.year) : null,
       start_date: r.start_date != null ? String(r.start_date) : null,
       end_date: r.end_date != null ? String(r.end_date) : null,
-      // Review parquet carries a single value per contour; the published layer's range edges collapse to it.
-      value_inches_min: r.value_inches != null ? Number(r.value_inches) : 0,
-      value_inches_max: r.value_inches != null ? Number(r.value_inches) : 0,
+      value_inches_min: r.value_inches_min != null ? Number(r.value_inches_min) : 0,
+      value_inches_max: r.value_inches_max != null ? Number(r.value_inches_max) : 0,
       data_qual: r.data_qual != null ? String(r.data_qual) : null,
+      independent_confirmation: typeof r.independent_confirmation === 'boolean' ? r.independent_confirmation : null,
     };
     return [{ type: 'Feature', geometry, properties }];
   });
