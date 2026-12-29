@@ -82,9 +82,11 @@ export async function loadCogMetadata(cogUrl: string, stacFallbackUrl?: string):
 
 async function readCogMetadata(cogUrl: string): Promise<CogMetadata | null> {
     let resolvedKey: string | undefined
+    let promise: Promise<GeoTIFF> | undefined
     try {
         const { tiff, resolved } = await getTiff(cogUrl)
         resolvedKey = resolved
+        promise = tiffCache.get(resolved)
         const image = await tiff.getImage(0)
         const md = await image.getGDALMetadata(0)
         if (!md) return null
@@ -109,7 +111,9 @@ async function readCogMetadata(cogUrl: string): Promise<CogMetadata | null> {
 
         return { minimum: min, maximum: max, mean, stddev, pixelSize, origin, epsg }
     } catch {
-        if (resolvedKey) tiffCache.delete(resolvedKey)
+        if (resolvedKey && promise && tiffCache.get(resolvedKey) === promise) {
+            tiffCache.delete(resolvedKey)
+        }
         return null
     }
 }

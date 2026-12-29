@@ -57,14 +57,23 @@ export function createDiscreteColorFunction(colormap: RasterColormap, nodata?: n
     };
 }
 
+const colormapRefCounts = new Map<string, number>();
+
 /** Register a discrete RGBA colormap for a COG (keyed by its unsigned `cogUrl`). */
 export function registerCogColormap(cogUrl: string, colormap: RasterColormap, nodata?: number): void {
     cogColorFunctions.set(cogUrl, createDiscreteColorFunction(colormap, nodata));
+    colormapRefCounts.set(cogUrl, (colormapRefCounts.get(cogUrl) ?? 0) + 1);
 }
 
 /** Clear a previously registered discrete RGBA colormap for a COG. */
 export function clearCogColormap(cogUrl: string): void {
-    cogColorFunctions.delete(cogUrl);
+    const count = (colormapRefCounts.get(cogUrl) ?? 1) - 1;
+    if (count <= 0) {
+        cogColorFunctions.delete(cogUrl);
+        colormapRefCounts.delete(cogUrl);
+    } else {
+        colormapRefCounts.set(cogUrl, count);
+    }
 }
 
 /** Resolve a COG URL through its signed-URL resolver when registered; passes public URLs through unchanged. */
