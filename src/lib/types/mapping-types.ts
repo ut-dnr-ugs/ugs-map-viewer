@@ -437,6 +437,12 @@ export type GetRenderer = (layerId: string, url: string | undefined) => Promise<
 
 export type UIPositionOptions = "bottom-leading" | "bottom-left" | "bottom-right" | "bottom-trailing" | "top-leading" | "top-left" | "top-right" | "top-trailing" | "manual"
 
+/** A normalized primitive cell value in a related table or parquet row. */
+export type RelatedRowValue = string | number | boolean | null | undefined;
+
+/** A normalized row from a STAC parquet or related table. */
+export type RelatedRow = Record<string, RelatedRowValue>;
+
 export interface RelatedTable {
     fieldLabel: string;
     /** Optional description shown as tooltip on the field label */

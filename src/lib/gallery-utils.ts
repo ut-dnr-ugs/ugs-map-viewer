@@ -1,4 +1,4 @@
-import type { RelatedTable } from '@/lib/types/mapping-types'
+import type { RelatedTable, RelatedRow } from '@/lib/types/mapping-types'
 import type { GalleryImage } from '@/components/maps/popups/popup-image-gallery'
 
 /** URL-encode each path segment so slashes are preserved. */
@@ -30,7 +30,7 @@ const joinBaseAndPath = (base: string | undefined, path: string): string => {
  * Returns null if the row has no gallery URL.
  */
 export function relatedRowToGalleryImage(
-    row: Record<string, unknown>,
+    row: RelatedRow,
     table: RelatedTable,
 ): GalleryImage | null {
     if (!table.galleryUrlField) return null
