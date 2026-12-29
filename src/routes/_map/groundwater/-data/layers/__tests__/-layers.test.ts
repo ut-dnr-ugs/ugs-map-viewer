@@ -204,13 +204,15 @@ describe('groundwater layer configuration', () => {
             };
 
             vi.stubGlobal('fetch', vi.fn((url: string) => {
-                let data: unknown = indexJson;
-                if (url.includes('gw_monitoring_locations.json')) data = fullLocations;
-                else if (url.includes('gw_sites.json')) data = fullSites;
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve(data),
-                } as Response);
+                const data = url.includes('gw_monitoring_locations.json')
+                    ? fullLocations
+                    : url.includes('gw_sites.json')
+                        ? fullSites
+                        : indexJson;
+                return Promise.resolve(new Response(JSON.stringify(data), {
+                    status: 200,
+                    headers: { 'Content-Type': 'application/json' },
+                }));
             }));
 
             const resolved = await resolveStacLayerTree(layersConfig);
@@ -219,8 +221,11 @@ describe('groundwater layer configuration', () => {
             const [locationsRes, sitesRes] = resolved;
             expect(isPMTilesLayer(locationsRes)).toBe(true);
             expect(isPMTilesLayer(sitesRes)).toBe(true);
+            if (!isPMTilesLayer(locationsRes) || !isPMTilesLayer(sitesRes)) {
+                throw new Error('Expected resolved groundwater layers to be PMTilesLayerProps');
+            }
 
-            const locRelated = (locationsRes as PMTilesLayerProps).sublayers?.[0]?.relatedTables;
+            const locRelated = locationsRes.sublayers?.[0]?.relatedTables;
             expect(locRelated).toBeDefined();
             expect(locRelated).toHaveLength(3);
 
@@ -236,7 +241,7 @@ describe('groundwater layer configuration', () => {
             expect(lithology?.matchingField).toBe('monitoring_locationid');
             expect(lithology?.targetField).toBe('locationid');
 
-            const siteRelated = (sitesRes as PMTilesLayerProps).sublayers?.[0]?.relatedTables;
+            const siteRelated = sitesRes.sublayers?.[0]?.relatedTables;
             expect(siteRelated).toHaveLength(1);
             expect(siteRelated?.[0]?.fieldLabel).toBe('Site Notes');
             expect(siteRelated?.[0]?.url).toBe('https://cdn/gw_sites_notes.parquet');

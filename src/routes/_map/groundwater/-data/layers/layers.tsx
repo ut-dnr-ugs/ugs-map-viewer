@@ -33,21 +33,23 @@ const utcDateTime = new Intl.DateTimeFormat('en-US', {
     minute: '2-digit',
 });
 
-function toUtcDate(v: unknown): Date | null {
+export type DateInput = string | number | Date | null | undefined;
+
+function toUtcDate(v: DateInput): Date | null {
     if (v == null || v === '') return null;
     if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v;
     if (typeof v === 'number') {
         const d = new Date(v);
         return Number.isNaN(d.getTime()) ? null : d;
     }
-    return parseUtcDate(String(v));
+    return parseUtcDate(v);
 }
 
 /**
  * Format a date in UTC (MM/DD/YYYY) so date-only values don't roll back to the
  * previous day in timezones west of UTC.
  */
-export const formatDate = (v: unknown): string => {
+export const formatDate = (v: DateInput): string => {
     if (v == null || v === '') return '—';
     const d = toUtcDate(v);
     return d ? utcDate.format(d) : String(v);
@@ -57,7 +59,7 @@ export const formatDate = (v: unknown): string => {
  * Format a note timestamp as a plain UTC string (`MM/DD/YYYY` when midnight, or
  * `MM/DD/YYYY, H:MM AM` when a time is present) so sorting and CSV export stay clean.
  */
-export const formatNoteDate = (v: unknown): string => {
+export const formatNoteDate = (v: DateInput): string => {
     if (v == null || v === '') return '—';
     const d = toUtcDate(v);
     if (!d) return String(v);

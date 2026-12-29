@@ -9,7 +9,7 @@ vi.mock('@/components/ui/link', () => ({
     Link: ({ to, children, className }: { to: string; children: React.ReactNode; className?: string }) => (
         <a href={to} className={className}>{children}</a>
     ),
-    isHttpUrl: (v: unknown) => typeof v === 'string' && /^https?:\/\//i.test(v),
+    isHttpUrl: (v: string | null | undefined) => typeof v === 'string' && /^https?:\/\//i.test(v),
 }));
 
 // React test environment flag
