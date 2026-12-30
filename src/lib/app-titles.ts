@@ -11,7 +11,7 @@ export const APP_TITLES: Record<string, string> = {
   'wetlandplants': 'Wetland and Riparian Plants of Utah',
   'geophysics': 'Geophysical & Geothermal Data Portal',
   'carbonstorage': 'Carbon Storage Portal',
-  'subsurface': 'Utah Core Research Center Data Portal (Beta)',
+  'subsurface': 'Utah Core Research Center Data Portal',
   'groundwater': 'Groundwater Monitoring Portal',
 };
 
