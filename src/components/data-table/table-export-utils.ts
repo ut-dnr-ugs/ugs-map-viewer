@@ -64,6 +64,9 @@ function buildMainColumns(data: RowData[], columnConfigs: ColumnConfig[]): MainC
     return cols;
 }
 
+const isTabularRelatedTable = (t: RelatedTable) =>
+    Boolean(t.targetField && t.matchingField) && t.displayAs !== 'chart' && !t.customRender;
+
 export function exportTableData({
     format,
     dataToExport,
@@ -77,8 +80,17 @@ export function exportTableData({
     const layerName = (layerTitle || 'export').replace(/\s+/g, '-').toLowerCase();
     const filename = `${layerName}-${timestamp}`;
     const mainColumns = buildMainColumns(dataToExport, columnConfigs);
-    const effectiveRelated = includeRelated ? relatedTables : [];
-    const effectiveDataMaps = includeRelated ? relatedDataMaps : [];
+    // Filter out non-tabular entries (e.g. displayAs: 'chart' / customRender) while keeping
+    // relatedTables and relatedDataMaps aligned by index.
+    const effectiveRelated: RelatedTable[] = [];
+    const effectiveDataMaps: RelatedDataMap[] = [];
+    if (includeRelated) {
+        relatedTables.forEach((table, idx) => {
+            if (!isTabularRelatedTable(table)) return;
+            effectiveRelated.push(table);
+            effectiveDataMaps.push(relatedDataMaps[idx]);
+        });
+    }
 
     if (format === 'csv') {
         exportAsCSV(dataToExport, filename, mainColumns, effectiveRelated, effectiveDataMaps);
@@ -201,7 +213,7 @@ function buildRelatedCsv(
  * related tables themselves index by). Falls back to feature id.
  */
 function featureKey(row: RowData, relatedTables: RelatedTable[]): string {
-    const target = relatedTables[0]?.targetField;
+    const target = relatedTables.find(t => t.targetField)?.targetField;
     if (target && row.properties[target] != null) return String(row.properties[target]);
     return String(row.feature.id ?? '');
 }

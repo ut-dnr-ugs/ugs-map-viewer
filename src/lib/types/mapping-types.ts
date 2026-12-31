@@ -1,5 +1,7 @@
-import { FeatureCollection, GeoJsonProperties } from "geojson"
+import { Feature, FeatureCollection, Geometry, GeoJsonProperties } from "geojson"
+import type { ReactNode } from "react"
 import type { ExpressionSpecification } from "maplibre-gl"
+import type { FilterSchema } from "@/lib/filter/types"
 import type { SwatchShape } from "@/lib/legend/swatch-shape"
 
 
@@ -43,6 +45,8 @@ interface BaseFieldConfig {
     type: 'string' | 'number' | 'date' | 'custom';
     /** Tooltip text shown on hover over the field label */
     description?: string;
+    /** Hide the property title/label in the popup (e.g. for standalone link fields) */
+    hideLabel?: boolean;
     /** Whether this field is sortable in the table. Defaults to true for string/number/date, false for custom. */
     sortable?: boolean;
     /**
@@ -155,6 +159,17 @@ interface BaseLayerProps {
     sectionHeading?: string;
     /** Titles this layer had before a rename, so old links and description rows still find it. */
     formerTitles?: string[];
+    /** Optional `(i)` info popover displayed beside a companion layer toggle in the layer list. */
+    infoPopover?: {
+        title: string;
+        body: string;
+        ariaLabel?: string;
+    };
+    /**
+     * Non-exclusive companion overlays shown as compact toggle rows inside this
+     * layer or group's controls. Stacked above the primary layer on the map.
+     */
+    companionLayers?: LayerProps[];
 }
 
 export interface WMSLayerProps extends BaseLayerProps {
@@ -176,16 +191,37 @@ export interface ArcGISMapServerLayerProps extends BaseLayerProps {
     url: string;
 }
 
+/** Exact integer pixel value -> [r, g, b, a] (0..255) colormap for discrete/categorical COGs. */
+export type RasterColormap = Readonly<Record<string, readonly [number, number, number, number]>>;
+
 export interface COGLayerProps extends BaseLayerProps {
     type: 'cog';
-    /** HTTP(S) URL to the COG file. */
+    /** HTTP(S) URL to the COG file (unsigned key URL when backed by a signed-URL resolver). */
     cogUrl: string;
-    /** Optional STAC item URL. Used as fallback if COG has no embedded stats (gdal_edit -stats). */
+    /** STAC item id when resolved from a STAC catalog (used for companion/plugin lookups). */
+    stacItemId?: string;
+    /** Optional STAC collection id (layer name for versioned raster editions under ugs-rasters). */
+    stacCollectionId?: string;
+    /** Optional STAC item URL. Used to resolve data/renders or as fallback if COG has no embedded stats. */
     stacUrl?: string;
+    /** Optional direct STAC item URL to hydrate via resolveStacLayerTree. */
+    stacItemUrl?: string;
     /** Dynamic stretch from COG-embedded stats (or STAC fallback). 'minmax' = [min, max]. 'sigma' = mean ± 2σ. */
     stretchMode?: 'minmax' | 'sigma';
-    /** Viridis-like hex color stops, low → high. */
-    colorStops: string[];
+    /** Explicit stretch domain [min, max] (from STAC `ugs:renders` `rescale`). Skips stats fetch when set. */
+    rescale?: [number, number];
+    /** Viridis-like hex color stops, low → high (continuous/stepped ramps). */
+    colorStops?: string[];
+    /** Named colormap scheme (from STAC `ugs:renders` `colormap_name`, e.g. 'viridis'). */
+    colormapName?: string;
+    /** Exact value -> RGBA lookup for categorical/mask rasters (from STAC `ugs:renders` `colormap`). */
+    colormap?: RasterColormap;
+    /** Explicit nodata pixel value (rendered transparent in discrete colormap mode). */
+    nodata?: number;
+    /** Explicit legend swatches (from STAC `ugs:renders` `legend`) for discrete/categorical rasters. */
+    legend?: LegendEntry[];
+    /** WGS84 [west, south, east, north] extent from STAC bbox, used for zoom-to-layer. */
+    bbox?: [number, number, number, number];
     /** Linear interpolation between stops; false = stepped. */
     continuous?: boolean;
     /** Reverse color order. */
@@ -213,10 +249,12 @@ export interface LegendEntry {
     color: string;
     /** Raw data/filter token when it differs from human `label`. Falls back to `label`. */
     value?: string;
-    values?: readonly { value: string; color: string; label?: string }[];
+    values?: readonly { value: string; color: string; label?: string; icon?: string }[];
     stroke?: string;
     /** Explicit swatch geometry authored on the STAC legend entry (e.g. 'triangle', 'hatch'). */
     shape?: SwatchShape;
+    /** Sprite icon key (from the render's `sprite` sheet) drawn instead of a geometric swatch. */
+    icon?: string;
     /** Dash pattern for `shape: 'line'` swatches (defaults to 'solid'). */
     lineStyle?: 'solid' | 'dashed' | 'dotted';
     /** Draw thrust-fault triangle teeth along a `shape: 'line'` swatch. */
@@ -276,9 +314,14 @@ export interface PMTilesLayerProps extends BaseLayerProps {
     featureFilter?: ExpressionSpecification;
     /** Optional sublayer config for popups/queries */
     sublayers?: ExtendedSublayerProperties[];
+    /** Filter controls derived at runtime (e.g. from a STAC item's columns), for layers not in a static schema. */
+    filterSchema?: FilterSchema;
+    /** Draw features no style rule matches in neutral grey. Set for review-catalog layers so unstyled data stays visible. */
+    unclassifiedFallback?: boolean;
     /** Polygon layers only: draw the style's point-placed text once per polygon, inside its visible part, instead of once per tile. On a point layer its icons would disappear. */
     polygonLabels?: boolean;
 }
+
 
 export interface WFSLayerProps extends BaseLayerProps {
     type: 'wfs';
@@ -368,6 +411,13 @@ export interface GroupLayerProps extends BaseLayerProps {
      * without this flag render unchanged.
      */
     variantSelector?: boolean;
+    /**
+     * Non-exclusive companion overlays shown as compact toggle rows inside a
+     * `variantSelector` group (e.g. InSAR coherence mask alongside displacement
+     * contours). Stacked above primary variants on the map, unaffected by
+     * variant switching, and cleared when the group is toggled off.
+     */
+    companionLayers?: LayerProps[];
 }
 
 
@@ -426,10 +476,20 @@ export type GetRenderer = (layerId: string, url: string | undefined) => Promise<
 
 export type UIPositionOptions = "bottom-leading" | "bottom-left" | "bottom-right" | "bottom-trailing" | "top-leading" | "top-left" | "top-right" | "top-trailing" | "manual"
 
+/** A normalized primitive cell value in a related table or parquet row. */
+export type RelatedRowValue = string | number | boolean | null | undefined;
+
+/** A normalized row from a STAC parquet or related table. */
+export type RelatedRow = Record<string, RelatedRowValue>;
+
 export interface RelatedTable {
     fieldLabel: string;
     /** Optional description shown as tooltip on the field label */
     description?: string;
+    /** Optional icon to render beside the collapsible section label ('chart' for LineChart or custom ReactNode) */
+    icon?: 'chart' | ReactNode;
+    /** Optional custom content renderer for this related table section */
+    customRender?: (props: { feature: Feature<Geometry, GeoJsonProperties>; properties: GeoJsonProperties }) => ReactNode;
     /**
      * STAC-backed related table: the asset key (e.g. 'enmin_ucrc_boxes') on the layer's
      * STAC item. When set, the resolver fills url/matchingField/targetField/fetchMode from
@@ -448,8 +508,8 @@ export interface RelatedTable {
     /** Sort key, or keys in precedence order. */
     sortBy?: string | string[];
     sortDirection?: 'asc' | 'desc';
-    /** How to display the related data. 'list' shows label:value pairs (default), 'table' shows a proper table with headers, 'gallery' renders a photo gallery, 'accordion' renders one collapsible item per row, 'documents' groups files by type with per-row open/download, search, and pagination, 'outline' renders stacked key-value outline cards per record */
-    displayAs?: 'list' | 'table' | 'gallery' | 'accordion' | 'documents' | 'outline';
+    /** How to display the related data. 'list' shows label:value pairs (default), 'table' shows a proper table with headers, 'gallery' renders a photo gallery, 'accordion' renders one collapsible item per row, 'documents' groups files by type with per-row open/download, search, and pagination, 'outline' renders stacked key-value outline cards per record, 'chart' renders a chart view */
+    displayAs?: 'list' | 'table' | 'gallery' | 'accordion' | 'documents' | 'outline' | 'chart';
     /** Render in a collapsible accordion. Defaults to true when `fieldLabel` is set, else inline. */
     collapsible?: boolean;
     /** Required when displayAs is 'gallery'. Field name containing the full-size image URL */

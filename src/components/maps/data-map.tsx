@@ -1,4 +1,4 @@
-import { useRef, useMemo, useCallback, useState, useEffect, type RefObject } from 'react'
+import { useRef, useMemo, useCallback, useState, useEffect, useLayoutEffect, type RefObject } from 'react'
 import { useWfsLayerData, getWfsSourceId, queryWfsLayersInScreenBbox, queryWfsLayersAtPoint, type WfsLayerFeature } from '@/hooks/use-wfs-layer-data'
 import Map, { AttributionControl, Source, Layer, Marker, MapLayerMouseEvent } from 'react-map-gl/maplibre'
 import type { MapRef } from 'react-map-gl/maplibre'
@@ -24,7 +24,7 @@ import type { FeatureCollection } from 'geojson'
 
 import { useCogRange } from '@/hooks/use-cog-metadata'
 import { CogPixelHighlight } from '@/components/maps/cog-pixel-highlight'
-import { buildCogProtocolUrl } from '@/lib/map/cog/setup'
+import { buildCogProtocolUrl, clearCogColormap, cogNeedsRange, registerCogColormap } from '@/lib/map/cog/setup'
 import { boundsToPolygon, calculateBboxFromGeometry, polygonBounds, screenBoxToPolygon } from '@/lib/map/geometry-utils'
 import { formatArea, formatBbox } from '@/lib/map/url-geometry'
 import { getBboxCenter } from '@/lib/map/conversion-utils'
@@ -54,9 +54,19 @@ function getLayerId(layer: DataLayer): string {
 }
 
 function CogLayerSource({ layer, beforeId, hidden, opacity }: { layer: COGLayerProps; beforeId: string | undefined; hidden?: boolean; opacity?: number }) {
-  // Dynamic stretch from COG-embedded stats (gdal_edit -stats); STAC URL is fallback.
+  // Register discrete RGBA colormap outside render phase so MapLibre protocol reads it cleanly.
+  useLayoutEffect(() => {
+    if (layer.colormap) {
+      registerCogColormap(layer.cogUrl, layer.colormap, layer.nodata)
+      return () => clearCogColormap(layer.cogUrl)
+    }
+    clearCogColormap(layer.cogUrl)
+    return undefined
+  }, [layer.cogUrl, layer.colormap, layer.nodata])
+
+  // Dynamic stretch from COG-embedded stats (or STAC rescale). Discrete-colormap and RGB COGs render immediately.
   const range = useCogRange(layer)
-  if (!range) return null
+  if (cogNeedsRange(layer) && !range) return null
   const tileUrl = buildCogProtocolUrl(layer, range)
   return (
     <Source id={`cog-${layer.title}`} type="raster" url={tileUrl} tileSize={256}>

@@ -23,5 +23,6 @@ describe('swatchSvgHtml', () => {
         expect(swatchSvgHtml('line', '#000000', undefined, { lineStyle: 'dashed', teeth: true })).toContain('<polygon')
         expect(swatchSvgHtml('circle', '#00ff00')).toContain('<circle')
         expect(swatchSvgHtml('triangle', '#ffaa00')).toContain('<polygon')
+        expect(swatchSvgHtml('circle', '#E31A1C', undefined, { iconUrl: 'data:image/png;base64,abc' })).toContain('<image href="data:image/png;base64,abc"')
     })
 })

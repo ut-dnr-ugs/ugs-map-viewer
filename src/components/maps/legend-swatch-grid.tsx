@@ -11,6 +11,8 @@ export interface LegendSwatchItem {
     stroke?: string
     /** Per-item swatch geometry from the STAC legend entry; overrides grid-level `shape`. */
     shape?: SwatchShape
+    /** Resolved image URL (e.g. cropped sprite data URL) rendered instead of a geometric swatch. */
+    iconUrl?: string
     /** Dash pattern for line swatches (defaults to 'solid'). */
     lineStyle?: LineStyle
     /** Draw thrust-fault triangle teeth along a line swatch. */
@@ -65,14 +67,27 @@ export function LegendSwatch({
     stroke,
     lineStyle,
     teeth,
+    iconUrl,
 }: {
     shape?: SwatchShape
     color: string
     stroke?: string
     lineStyle?: LineStyle
     teeth?: boolean
+    iconUrl?: string
 }) {
     const patternId = useId()
+    if (iconUrl) {
+        return (
+            <span className={LEGEND_SWATCH_SLOT_CLASS} aria-hidden>
+                <img
+                    src={iconUrl}
+                    alt=""
+                    className="max-h-5 max-w-7 object-contain dark:drop-shadow-[0_0_1px_rgba(255,255,255,0.65)]"
+                />
+            </span>
+        )
+    }
     const paint = { backgroundImage: `linear-gradient(${color}, ${color})`, borderColor: stroke ?? 'rgba(0,0,0,0.3)' }
     const needsLineSvg = shape === 'line' && (teeth || (lineStyle && lineStyle !== 'solid'))
     const line = lineSwatchGeometry(lineStyle, teeth)
@@ -156,6 +171,7 @@ export function LegendSwatchGrid({ items, isChecked, onToggle, columns = 'auto',
                         stroke={item.stroke}
                         lineStyle={item.lineStyle}
                         teeth={item.teeth}
+                        iconUrl={item.iconUrl}
                     />
                 )
                 const label = (

@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RelatedDataMap, EMPTY_RELATED_DATA_MAP } from "@/hooks/use-bulk-related-table";
 import { Feature, Geometry, GeoJsonProperties } from "geojson";
-import { ChevronDown, ChevronRight, ExternalLink, Info } from "lucide-react";
+import { ChevronDown, ChevronRight, ExternalLink, Info, LineChart } from "lucide-react";
 import { RelatedDataTable } from "@/components/maps/popups/related-data-table";
 import { DocumentsPanel } from "@/components/maps/popups/documents-panel";
 import { OutlineCard } from "@/components/maps/popups/outline-card";
@@ -22,6 +22,7 @@ import {
     ColorCodingRecordFunction,
     ColorCodingMode,
     RelatedTable,
+    RelatedRow,
     LinkConfig,
     LinkDefinition,
     ImageFieldConfig,
@@ -37,16 +38,6 @@ import {
     isCustomField,
     formatFieldValue,
 } from "@/lib/field-formatting";
-
-interface LabelValuePair {
-    label: string | undefined;
-    value: ReactNode;
-}
-
-interface ProcessedRelatedData {
-    labelValuePairs?: LabelValuePair[];
-    [key: string]: unknown;
-}
 
 type PopupContentDisplayProps = {
     layer: LayerContentProps;
@@ -86,35 +77,6 @@ const getColorStyle = (
     }
 
     return { style: { color }, className: '' };
-};
-
-const getRelatedTableValues = (
-    groupedLayerIndex: number,
-    data: ProcessedRelatedData[][],
-    relatedTables: RelatedTable[] | undefined,
-    properties: GeoJsonProperties
-): LabelValuePair[][] => {
-    if (!data?.length) return [[{ label: "", value: "No data available" }]];
-
-    const table = relatedTables?.[groupedLayerIndex];
-    if (!table) return [[{ label: "Invalid index", value: "Invalid index" }]];
-
-    const targetField = properties?.[table.targetField!];
-    const tableData = data[groupedLayerIndex];
-
-    if (!tableData) return [[{ label: "", value: "No data available" }]];
-
-    // Each matching item becomes its own row (array of labelValuePairs)
-    const tableMatches = tableData
-        .filter(item =>
-            String(item[table.matchingField!]) === String(targetField) &&
-            item.labelValuePairs
-        )
-        .map(item => item.labelValuePairs!);
-
-    return tableMatches.length > 0
-        ? tableMatches
-        : [[{ label: "", value: "No data available" }]];
 };
 
 const shouldDisplayValue = (value: string): boolean => {
@@ -188,7 +150,7 @@ export function buildGalleryImages(
     imageFields: ImageFieldConfig[] | undefined,
     properties: GeoJsonProperties | null,
     relatedTables: RelatedTable[] | undefined,
-    data: ProcessedRelatedData[][]
+    data: RelatedRow[][]
 ): GalleryImage[] {
     const fromImageFields: GalleryImage[] = (imageFields && properties)
         ? imageFields.flatMap((cfg: ImageFieldConfig) => {
@@ -223,7 +185,7 @@ export interface AccordionEntry {
 // encodeURIComponent turns the separators into %2F and 404s the link.
 export function buildAccordionEntries(
     table: RelatedTable,
-    rows: Record<string, unknown>[]
+    rows: RelatedRow[]
 ): AccordionEntry[] {
     if (table.displayAs !== 'accordion') return []
     const base = table.itemBaseUrl
@@ -239,7 +201,7 @@ export function buildAccordionEntries(
     })
 }
 
-function CollapsibleSection({ label, count, children }: { label: string; count?: number; children: ReactNode }) {
+function CollapsibleSection({ label, count, icon, children }: { label: string; count?: number; icon?: ReactNode; children: ReactNode }) {
     const [isOpen, setIsOpen] = useState(false);
     const contentId = useId();
     return (
@@ -248,11 +210,12 @@ function CollapsibleSection({ label, count, children }: { label: string; count?:
                 onClick={() => setIsOpen(o => !o)}
                 aria-expanded={isOpen}
                 aria-controls={contentId}
-                className="flex items-center gap-1 font-bold text-foreground hover:text-foreground/80 hover:bg-muted/50 rounded-md p-1 -ml-1 transition-colors w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex items-center gap-1.5 font-bold text-foreground hover:text-foreground/80 hover:bg-muted/50 rounded-md p-1 -ml-1 transition-colors w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
                 {isOpen
                     ? <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                     : <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
+                {icon && <span className="inline-flex shrink-0 items-center">{icon}</span>}
                 <span className="underline">{label}</span>
                 {count !== undefined && (
                     <span
@@ -309,37 +272,18 @@ function PopupTable({ headers, rows }: { headers?: ReactNode[]; rows: ReactNode[
 const PopupContentDisplayInner = ({ feature, layout, layer, bulkRelatedData, relatedLoading }: PopupContentDisplayProps) => {
     const { relatedTables, relatedTablesPosition, galleryPosition, popupFields, linkFields, imageFields, colorCodingMap, colorCodingMode, rasterSource, popupFooterLink } = layer;
 
-    // Convert bulk data to the format expected by getRelatedTableValues
-    const data = useMemo((): ProcessedRelatedData[][] => {
+    // Extract raw related table rows per relatedTable
+    const data = useMemo((): RelatedRow[][] => {
         if (!bulkRelatedData || !relatedTables) {
             return [];
         }
 
-        // Convert bulk RelatedDataMap to ProcessedRelatedData format
         return relatedTables.map((table, tableIndex) => {
             const dataMap = bulkRelatedData[tableIndex] || EMPTY_RELATED_DATA_MAP;
             const targetValue = feature?.properties?.[table.targetField!];
             if (!targetValue) return [];
 
-            const rows = dataMap.get(String(targetValue)) || [];
-
-            // Format like the original hook does - add labelValuePairs
-            return rows.map(row => {
-                if (table.displayFields) {
-                    const labelValuePairs = table.displayFields.map(df => {
-                        const rawValue = row[df.field];
-                        // Apply format first (number/currency), then transform if exists
-                        const formattedValue = formatNumeric(rawValue, df.format);
-                        const finalValue = df.transform ? df.transform(formattedValue, row, rows) : formattedValue;
-                        return {
-                            label: df.label,
-                            value: finalValue || 'N/A'
-                        };
-                    });
-                    return { ...row, labelValuePairs };
-                }
-                return row;
-            });
+            return dataMap.get(String(targetValue)) || [];
         });
     }, [bulkRelatedData, relatedTables, feature?.properties]);
 
@@ -440,9 +384,10 @@ const PopupContentDisplayInner = ({ feature, layout, layer, bulkRelatedData, rel
                 </Tooltip>
             </TooltipProvider>
         ) : label;
+        const hideLabel = Boolean(currentConfig?.hideLabel);
         const content = (
             <div key={`feature-item-${label}-${index}`} className="flex flex-col">
-                <p className="font-bold underline text-foreground">{labelContent}</p>
+                {!hideLabel && <p className="font-bold underline text-foreground">{labelContent}</p>}
                 <div className="break-words text-foreground/80">
                     {hasColorStyling ? (
                         <span className={colorStyle.className} style={colorStyle.style}>
@@ -462,12 +407,11 @@ const PopupContentDisplayInner = ({ feature, layout, layer, bulkRelatedData, rel
     // Handle Related Tables
     (relatedTables || []).forEach((table, tableIndex) => {
         if (table.displayAs === 'gallery') return;
-        const groupedValues = getRelatedTableValues(tableIndex, data, relatedTables, properties);
-        const flatValues = groupedValues.flat();
+        const isCustomSection = table.displayAs === 'chart' || Boolean(table.customRender);
+        const rows = data[tableIndex] ?? [];
 
-        // Skip rendering if no real data (only "No data available" placeholder).
-        const hasRealData = flatValues.some(v => v.value !== "No data available");
-        if (!hasRealData) {
+        // Skip rendering if no real data
+        if (!isCustomSection && rows.length === 0) {
             // While the bulk related fetch is in flight, show a labeled skeleton in place of the
             // table so the popup signals "loading" instead of the section silently popping in.
             if (relatedLoading) {
@@ -497,7 +441,7 @@ const PopupContentDisplayInner = ({ feature, layout, layer, bulkRelatedData, rel
         // The documents panel hides sidecar/junk files. Filter once here so the section count, the
         // empty-state skip below, and the panel all agree; skip the section when nothing survives.
         const documentRows = table.displayAs === 'documents'
-            ? listedDocumentRows((data[tableIndex] ?? []) as Record<string, unknown>[])
+            ? listedDocumentRows(rows)
             : null;
         if (documentRows && documentRows.length === 0) return;
 
@@ -505,9 +449,18 @@ const PopupContentDisplayInner = ({ feature, layout, layer, bulkRelatedData, rel
         const collapsible = table.collapsible ?? sectionLabel.trim() !== '';
 
         let innerContent: JSX.Element;
+        let isLongContent = isCustomSection || useTableFormat || table.displayAs === 'accordion' || table.displayAs === 'documents' || table.displayAs === 'outline';
 
-        if (table.displayAs === 'accordion') {
-            const docs = buildAccordionEntries(table, (data[tableIndex] ?? []) as Record<string, unknown>[]);
+        if (table.displayAs === 'chart' || table.customRender) {
+            innerContent = (
+                <div>
+                    {table.customRender
+                        ? table.customRender({ feature, properties })
+                        : null}
+                </div>
+            );
+        } else if (table.displayAs === 'accordion') {
+            const docs = buildAccordionEntries(table, rows);
             innerContent = (
                 <Accordion type="multiple" className="space-y-1">
                     {docs.map(doc => (
@@ -528,16 +481,15 @@ const PopupContentDisplayInner = ({ feature, layout, layer, bulkRelatedData, rel
                 <DocumentsPanel table={table} rows={documentRows!} />
             );
         } else if (table.displayAs === 'outline') {
-            const outlineRows = (data[tableIndex] ?? []) as Record<string, unknown>[];
             innerContent = (
                 <div className="space-y-3">
-                    {outlineRows.map((r, i) => (
+                    {rows.map((r, i) => (
                         <OutlineCard
                             key={i}
                             recordIndex={i}
-                            totalRecords={outlineRows.length}
+                            totalRecords={rows.length}
                             row={r}
-                            allRows={outlineRows}
+                            allRows={rows}
                             displayFields={table.displayFields}
                             className="bg-muted/20 shadow-none"
                         />
@@ -549,13 +501,31 @@ const PopupContentDisplayInner = ({ feature, layout, layer, bulkRelatedData, rel
             // alphabetical on the underlying values, not the rendered cells.
             innerContent = (
                 <RelatedDataTable
-                    rows={data[tableIndex] as Record<string, unknown>[]}
+                    rows={rows}
                     displayFields={table.displayFields!}
                     initialSort={(Array.isArray(table.sortBy) ? table.sortBy : table.sortBy ? [table.sortBy] : [])
                         .map(id => ({ id, desc: table.sortDirection === 'desc' }))}
                 />
             );
         } else {
+            const groupedValues = table.displayFields
+                ? rows.map(r => table.displayFields!.map(df => {
+                    const raw = r[df.field];
+                    const formatted = formatNumeric(raw, df.format);
+                    const final = df.transform ? df.transform(formatted, r, rows) : formatted;
+                    return {
+                        label: df.label,
+                        value: final != null && final !== '' ? final : 'N/A'
+                    };
+                }))
+                : [];
+
+            const flatValues = groupedValues.flat();
+            const totalWords = flatValues.map(v => String(v.value)).join(" ").split(/\s+/).length;
+            if (totalWords > 20 || flatValues.length > 3) {
+                isLongContent = true;
+            }
+
             innerContent = (
                 <>
                     {groupedValues.map((group, groupIdx) => (
@@ -572,8 +542,21 @@ const PopupContentDisplayInner = ({ feature, layout, layer, bulkRelatedData, rel
             );
         }
 
+        const tableIcon = table.icon === 'chart'
+            ? <LineChart aria-hidden="true" className="h-3.5 w-3.5 text-primary shrink-0" />
+            : (table.icon ?? (table.displayAs === 'chart' ? <LineChart aria-hidden="true" className="h-3.5 w-3.5 text-primary shrink-0" /> : undefined));
+
+        const sectionCount = isCustomSection
+            ? undefined
+            : (documentRows ? documentRows.length : rows.length);
+
         const relatedContent = collapsible ? (
-            <CollapsibleSection key={`related-${table.fieldLabel}-${tableIndex}`} label={sectionLabel} count={documentRows ? documentRows.length : groupedValues.length}>
+            <CollapsibleSection
+                key={`related-${table.fieldLabel}-${tableIndex}`}
+                label={sectionLabel}
+                count={sectionCount}
+                icon={tableIcon}
+            >
                 {innerContent}
             </CollapsibleSection>
         ) : (
@@ -582,8 +565,6 @@ const PopupContentDisplayInner = ({ feature, layout, layer, bulkRelatedData, rel
             </InlineSection>
         );
 
-        const totalWords = flatValues.map(v => String(v.value)).join(" ").split(/\s+/).length;
-        const isLongContent = useTableFormat || table.displayAs === 'accordion' || table.displayAs === 'documents' || table.displayAs === 'outline' || totalWords > 20 || flatValues.length > 3;
         // 'above' sorts related tables before the feature fields (which start at 0); 'below' (default) after them.
         const relatedIndex = (relatedTablesPosition === 'above' ? -1000 : 1000) + tableIndex;
         contentItems.push({ content: relatedContent, isLongContent, originalIndex: relatedIndex });

@@ -15,16 +15,18 @@
  * No style URLs, sprites, colors, or legends are hand-authored in the app.
  */
 import type {
+    COGLayerProps,
     DisplayField,
     ExtendedSublayerProperties,
     LayerProps,
     LegendEntry,
     PMTilesLayerProps,
     PMTilesRender,
+    RasterColormap,
     RelatedTable,
 } from '@/lib/types/mapping-types';
 import { toTitleCase } from '@/lib/utils';
-import { isPMTilesLayer } from '@/lib/map/layer-utils';
+import { isCOGLayer, isGroupLayer, isPMTilesLayer } from '@/lib/map/layer-utils';
 
 const STAC_SERVING_TOPICS_BASE =
     'https://maps-assets.geology.utah.gov/warehouse/stac/ugs-serving-topics';
@@ -44,21 +46,31 @@ export function stacItemHref(entry: StacItem): string | undefined {
 /** One entry of a STAC item's `renders` extension (warehouse-attached). */
 export interface StacRenderEntry {
     title?: string;
-    /** Asset keys this render targets (e.g. ['pmtiles']). */
+    /** Asset keys this render targets (e.g. ['pmtiles'] or ['visual', 'cog']). */
     assets?: string[];
     /** Absolute URL to the MapLibre style fragment (`{ layers: [...] }`). */
     style_url?: string;
     /** Absolute sprite-sheet base URL (no extension) for icon renders. */
     sprite?: string;
-    /** Legend swatches; icon renders carry this explicitly. */
+    /** Legend swatches; icon and discrete-raster renders carry this explicitly. */
     legend?: LegendEntry[];
-    /** Feature attribute this render symbolizes. */
+    /** Feature attribute this render symbolizes (vector renders). */
     field?: string;
+    /** Named continuous ramp (raster renders, e.g. 'viridis'). */
+    colormap_name?: string;
+    /** Exact integer pixel value -> [r, g, b, a] colormap (discrete raster renders). */
+    colormap?: RasterColormap;
+    /** Stretch range [min, max] or per-band [[min, max]] (continuous raster renders). */
+    rescale?: [number, number] | Array<[number, number]>;
+    /** Explicit nodata pixel value (raster renders). */
+    nodata?: number;
 }
 
 /** The slice of a STAC item we depend on. Extra fields are ignored. */
 export interface StacItem {
     id: string;
+    /** STAC collection id (for versioned raster editions under ugs-rasters/<layer>, this is <layer>). */
+    collection?: string;
     bbox?: number[];
     /** From the index, so assets are trimmed. Distinguishes "not in this doc" from "not published". */
     partial?: boolean;
@@ -87,6 +99,9 @@ export interface StacItem {
     links?: Array<{
         rel?: string;
         href?: string;
+        id?: string;
+        title?: string;
+        type?: string;
         'pmtiles:layers'?: string[];
     }>;
 }
@@ -109,9 +124,103 @@ export interface StacLayerAppConfig {
 }
 
 /** PMTiles asset is required to render; fall back across a couple of common keys. */
-function pmtilesHref(item: StacItem): string | undefined {
+export function pmtilesHref(item: StacItem): string | undefined {
     return item.assets?.pmtiles?.href
         ?? Object.values(item.assets ?? {}).find(a => a.type === 'application/vnd.pmtiles')?.href;
+}
+
+const isCogAssetType = (type?: string): boolean => {
+    const t = (type ?? '').toLowerCase();
+    return t.includes('cloud-optimized') || t.includes('geotiff') || t.startsWith('image/tiff');
+};
+
+/**
+ * Preferred web-renderable COG asset on a STAC raster item:
+ * 1. `visual` (Web Mercator EPSG:3857 derivative promoted by ugs-warehouse) when GeoTIFF/COG
+ * 2. `cog` (canonical COG asset)
+ * 3. Any asset whose media type is GeoTIFF/COG.
+ */
+export function cogHref(item: StacItem): string | undefined {
+    const assets = item.assets ?? {};
+    if (assets.visual?.href && isCogAssetType(assets.visual.type)) return assets.visual.href;
+    if (assets.cog?.href && (!assets.cog.type || isCogAssetType(assets.cog.type))) return assets.cog.href;
+    return Object.values(assets).find(a => a.href && isCogAssetType(a.type))?.href;
+}
+
+/** Pick the active raster render entry from a STAC item's `ugs:renders` block. */
+export function pickStacRasterRender(
+    renders: Record<string, StacRenderEntry> | undefined,
+    preferredId?: string,
+): StacRenderEntry | undefined {
+    if (!renders) return undefined;
+    const isRasterRender = (r: StacRenderEntry): boolean =>
+        !r.style_url && Boolean(
+            r.colormap || r.colormap_name || r.rescale || r.legend?.length
+            || r.assets?.some(a => a === 'visual' || a === 'cog'),
+        );
+    if (preferredId && renders[preferredId] && isRasterRender(renders[preferredId])) {
+        return renders[preferredId];
+    }
+    if (renders.default && isRasterRender(renders.default)) return renders.default;
+    return Object.values(renders).find(isRasterRender);
+}
+
+function normalizeBbox2d(bbox: number[] | undefined): [number, number, number, number] | undefined {
+    if (!Array.isArray(bbox)) return undefined;
+    if (bbox.length === 4 && bbox.every(Number.isFinite)) {
+        return [bbox[0], bbox[1], bbox[2], bbox[3]];
+    }
+    // 3D STAC bbox: [west, south, minZ, east, north, maxZ]
+    if (bbox.length === 6 && bbox.every(Number.isFinite)) {
+        return [bbox[0], bbox[1], bbox[3], bbox[4]];
+    }
+    return undefined;
+}
+
+function normalizeRescale(raw: StacRenderEntry['rescale']): [number, number] | undefined {
+    if (!Array.isArray(raw) || raw.length === 0) return undefined;
+    const pair = Array.isArray(raw[0]) ? raw[0] : raw;
+    if (pair.length >= 2 && typeof pair[0] === 'number' && typeof pair[1] === 'number'
+        && Number.isFinite(pair[0]) && Number.isFinite(pair[1])) {
+        return [pair[0], pair[1]];
+    }
+    return undefined;
+}
+
+/**
+ * Resolve a STAC raster COG item into a runtime `COGLayerProps`.
+ * Throws if the item carries no COG asset.
+ */
+export function resolveStacCogLayer(
+    item: StacItem,
+    app: Pick<StacLayerAppConfig, 'stacItemId' | 'title' | 'defaultRenderId' | 'visible' | 'opacity'>,
+): COGLayerProps {
+    const cogUrl = cogHref(item);
+    if (!cogUrl) {
+        throw new Error(`STAC item '${item.id}' has no COG asset; cannot render '${app.title}'.`);
+    }
+    const render = pickStacRasterRender(
+        item.properties['ugs:renders'] ?? item.properties.renders,
+        app.defaultRenderId,
+    );
+
+    return {
+        type: 'cog',
+        title: app.title,
+        cogUrl,
+        stacItemId: item.id,
+        stacCollectionId: item.collection,
+        visible: app.visible ?? false,
+        opacity: app.opacity ?? 0.85,
+        colormap: render?.colormap,
+        colormapName: render?.colormap_name,
+        rescale: normalizeRescale(render?.rescale),
+        nodata: render?.nodata,
+        legend: render?.legend,
+        bbox: normalizeBbox2d(item.bbox),
+        stacUrl: item.id ? stacItemHref(item) : undefined,
+        subtitle: item.properties['ugs:point_of_contact'],
+    };
 }
 
 /** GeoParquet data asset, used for client-side export. */
@@ -228,6 +337,9 @@ export function resolveStacPMTilesLayer(item: StacItem, app: StacLayerAppConfig)
         type: 'pmtiles',
         title: app.title,
         pmtilesUrl,
+        // Carry the item id through: consumers key off it (e.g. per-layer panel plug-ins), and the
+        // resolved-from item is authoritative over whatever the app config guessed.
+        stacItemId: item.id,
         // PMTiles vector source-layer is named after the STAC item id (warehouse
         // convention), NOT `ugs:layer` (which is the DB view, e.g. `*_current`).
         sourceLayer: item.id,
@@ -315,14 +427,42 @@ async function fetchStacItemByUrl(url: string): Promise<StacItem | null> {
 /** Collect every `stacItemId` and `stacItemUrl` referenced in a (possibly nested) layer tree. */
 function collectStacRefs(layers: LayerProps[], ids: Set<string>, urls: Set<string>): void {
     for (const layer of layers) {
-        if (isPMTilesLayer(layer)) {
+        if (isPMTilesLayer(layer) || isCOGLayer(layer)) {
             if (layer.stacItemUrl) urls.add(layer.stacItemUrl);
             else if (layer.stacItemId) ids.add(layer.stacItemId);
         }
         if ('layers' in layer && Array.isArray(layer.layers)) {
             collectStacRefs(layer.layers, ids, urls);
         }
+        if ('companionLayers' in layer && Array.isArray(layer.companionLayers)) {
+            collectStacRefs(layer.companionLayers, ids, urls);
+        }
     }
+}
+
+/** Merge a resolved STAC raster item into an app-authored `COGLayerProps`. */
+function mergeStacIntoCogLayer(layer: COGLayerProps, item: StacItem): COGLayerProps {
+    const resolved = resolveStacCogLayer(item, {
+        stacItemId: item.id,
+        title: layer.title,
+        visible: layer.visible,
+        opacity: layer.opacity,
+    });
+    return {
+        ...resolved,
+        ...layer,
+        cogUrl: resolved.cogUrl,
+        stacItemId: item.id,
+        stacCollectionId: item.collection ?? layer.stacCollectionId,
+        opacity: layer.opacity ?? resolved.opacity,
+        colormap: layer.colormap ?? resolved.colormap,
+        colormapName: layer.colormapName ?? resolved.colormapName,
+        rescale: layer.rescale ?? resolved.rescale,
+        nodata: layer.nodata ?? resolved.nodata,
+        legend: layer.legend ?? resolved.legend,
+        bbox: layer.bbox ?? resolved.bbox,
+        subtitle: layer.subtitle ?? (layer.sourceAgency ? undefined : resolved.subtitle),
+    };
 }
 
 /**
@@ -344,6 +484,7 @@ function mergeStacIntoLayer(layer: PMTilesLayerProps, item: StacItem): PMTilesLa
     return {
         ...layer,
         pmtilesUrl,
+        stacItemId: item.id,
         sourceLayer: pmtilesSourceLayer(item),
         renders,
         defaultRenderId: layer.defaultRenderId ?? renders?.[0]?.id,
@@ -406,15 +547,25 @@ export async function resolveStacLayerTree(layers: LayerProps[]): Promise<LayerP
     const mapTree = (list: LayerProps[]): LayerProps[] => {
         const out: LayerProps[] = [];
         for (const layer of list) {
-            if ('layers' in layer && Array.isArray(layer.layers)) {
-                out.push({ ...layer, layers: mapTree(layer.layers) } as LayerProps);
+            if (isGroupLayer(layer)) {
+                const next = {
+                    ...layer,
+                    ...(Array.isArray(layer.layers) ? { layers: mapTree(layer.layers) } : {}),
+                    ...(Array.isArray(layer.companionLayers)
+                        ? { companionLayers: mapTree(layer.companionLayers) }
+                        : {}),
+                } as LayerProps;
+                out.push(next);
                 continue;
             }
-            if (!isPMTilesLayer(layer) || (!layer.stacItemUrl && !layer.stacItemId)) { out.push(layer); continue; }
+            if ((!isPMTilesLayer(layer) && !isCOGLayer(layer)) || (!layer.stacItemUrl && !layer.stacItemId)) {
+                out.push(layer);
+                continue;
+            }
             const item = layer.stacItemUrl ? urlItems.get(layer.stacItemUrl) : items.get(layer.stacItemId ?? '');
             if (!item) { console.warn(`[resolveStacLayerTree] dropping unresolved STAC layer '${layer.title}'`); continue; }
             try {
-                out.push(mergeStacIntoLayer(layer, item));
+                out.push(isCOGLayer(layer) ? mergeStacIntoCogLayer(layer, item) : mergeStacIntoLayer(layer, item));
             } catch (err) {
                 console.error(`[resolveStacLayerTree] merge failed for '${layer.title}':`, err);
             }

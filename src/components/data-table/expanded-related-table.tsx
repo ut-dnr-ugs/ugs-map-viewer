@@ -1,26 +1,18 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import type { RelatedTable } from '@/lib/types/mapping-types';
-import type { PostgRESTRow } from '@/lib/types/postgrest-types';
-import { formatNumeric } from '@/lib/utils';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/components/ui/table';
+import type { RelatedTable, RelatedRow } from '@/lib/types/mapping-types';
+import { TableCell, TableRow } from '@/components/ui/table';
 import { PopupImageGallery, type GalleryImage } from '@/components/maps/popups/popup-image-gallery';
 import { relatedRowToGalleryImage } from '@/lib/gallery-utils';
 import { sanitizeFilename } from '@/lib/download-utils';
 import { DocumentsPanel } from '@/components/maps/popups/documents-panel';
 import { OutlineCard } from '@/components/maps/popups/outline-card';
 import { listedDocumentRows } from '@/lib/documents/classify';
+import { RelatedDataTable } from '@/components/maps/popups/related-data-table';
 
 interface ExpandedRelatedTableProps {
     relatedTable: RelatedTable;
-    rows: PostgRESTRow[];
+    rows: RelatedRow[];
     colSpan: number;
 }
 
@@ -74,7 +66,7 @@ export function ExpandedRelatedTable({ relatedTable, rows, colSpan }: ExpandedRe
             )
         }
 
-        const grouped = new Map<string, { boxPk: number; rows: PostgRESTRow[] }>();
+        const grouped = new Map<string, { boxPk: number; rows: RelatedRow[] }>();
         for (const row of rows) {
             const boxId = String(row.box_id || 'Unassigned')
             const boxPk = Number(row.box_pk ?? 0)
@@ -112,7 +104,7 @@ export function ExpandedRelatedTable({ relatedTable, rows, colSpan }: ExpandedRe
     if (relatedTable.displayAs === 'documents') {
         // Filter sidecar/junk before the header renders, so an all-junk well doesn't show a
         // DOCUMENTS band over an empty panel (the generic rows.length gate above counts junk).
-        const documentRows = listedDocumentRows(rows as Record<string, unknown>[]);
+        const documentRows = listedDocumentRows(rows);
         if (documentRows.length === 0) return null;
         return (
             <TableRow className="bg-muted/30">
@@ -150,40 +142,17 @@ export function ExpandedRelatedTable({ relatedTable, rows, colSpan }: ExpandedRe
     }
 
     // Table display
-    const headers = relatedTable.displayFields?.map(df => df.label || df.field) || [];
-
     return (
         <TableRow className="bg-muted/30">
             <TableCell colSpan={colSpan} className="px-3 py-2">
                 {sectionHeader}
-                {isOpen && (
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                {headers.map((h, i) => (
-                                    <TableHead key={i} className="h-8 text-xs">
-                                        {h}
-                                    </TableHead>
-                                ))}
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {rows.map((r, i) => (
-                                <TableRow key={i}>
-                                    {relatedTable.displayFields?.map((df, j) => {
-                                        const raw = r[df.field];
-                                        const formatted = formatNumeric(raw, df.format);
-                                        const value = df.transform ? df.transform(formatted, r, rows) : formatted;
-                                        return (
-                                            <TableCell key={j} className="py-1.5 text-xs">
-                                                {value}
-                                            </TableCell>
-                                        );
-                                    })}
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
+                {isOpen && relatedTable.displayFields && (
+                    <RelatedDataTable
+                        rows={rows}
+                        displayFields={relatedTable.displayFields}
+                        initialSort={(Array.isArray(relatedTable.sortBy) ? relatedTable.sortBy : relatedTable.sortBy ? [relatedTable.sortBy] : [])
+                            .map(id => ({ id, desc: relatedTable.sortDirection === 'desc' }))}
+                    />
                 )}
             </TableCell>
         </TableRow>

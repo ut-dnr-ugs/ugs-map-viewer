@@ -13,7 +13,7 @@ import type { FeatureCollection, Polygon } from 'geojson'
 export function CogPixelHighlight({
     layer, clickPoint,
 }: { layer: COGLayerProps; clickPoint: { lng: number; lat: number } | null }) {
-    const { data: metadata } = useCogMetadata(layer.cogUrl)
+    const { data: metadata } = useCogMetadata(layer.cogUrl, undefined, Boolean(clickPoint))
 
     const cellGeoJson = useMemo<FeatureCollection<Polygon> | null>(() => {
         if (!clickPoint || !metadata) return null

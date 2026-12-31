@@ -17,6 +17,7 @@ import type { GeoServerGeoJSON } from '@/lib/types/geoserver-types'
 import { convertCoordinate } from '@/lib/map/conversion-utils'
 import { createPointBufferBbox } from '@/lib/map/utils'
 import { findLayerByTitle, flattenWmsLayers, flattenLeaves, isCOGLayer } from '@/lib/map/layer-utils'
+import { resolveCogUrl } from '@/lib/map/cog/setup'
 import { queryKeys } from '@/lib/query-keys'
 import type { COGLayerProps } from '@/lib/types/mapping-types'
 
@@ -138,7 +139,13 @@ function cogLayerToRasterSource(layer: COGLayerProps): RasterSource {
     layerName: layer.title,
     valueField: 'value',
     valueLabel: layer.popupValueLabel ?? 'Value',
-    transform: (n: number) => `${Math.round(n * 100) / 100}${unit ? ` ${unit}` : ''}`,
+    transform: (n: number) => {
+      if (layer.legend?.length) {
+        const match = layer.legend.find((e) => e.value === String(n) || e.value === String(Math.round(n)))
+        if (match) return match.label
+      }
+      return `${Math.round(n * 100) / 100}${unit ? ` ${unit}` : ''}`
+    },
   }
 }
 
@@ -154,15 +161,23 @@ function getCogLayersForPopup(layers: LayerProps[], displayedTitles?: Set<string
 
 /** Sample COG pixel value at click point via geotiff.js (range-read, no server). */
 async function fetchCogValue(
-  cogUrl: string,
+  layer: COGLayerProps,
   point: { lng: number; lat: number },
   valueField: string,
 ): Promise<GeoServerGeoJSON | null> {
   try {
-    const { locationValues } = await import('@geomatico/maplibre-cog-protocol')
-    const values = await locationValues(cogUrl, { latitude: point.lat, longitude: point.lng })
+    const [{ locationValues }, resolvedUrl] = await Promise.all([
+      import('@geomatico/maplibre-cog-protocol'),
+      resolveCogUrl(layer.cogUrl),
+    ])
+    const values = await locationValues(resolvedUrl, { latitude: point.lat, longitude: point.lng })
     const v = values?.[0]
     if (v === undefined || !Number.isFinite(v)) return null
+    if (layer.nodata !== undefined && v === layer.nodata) return null
+    if (layer.colormap) {
+      const rgba = layer.colormap[String(v)] ?? layer.colormap[String(Math.round(v))]
+      if (!rgba || rgba[3] === 0) return null
+    }
     return {
       type: 'FeatureCollection',
       features: [{
@@ -194,9 +209,9 @@ export function rasterQueries(layersConfig: LayerProps[], displayedTitles: Set<s
   const wms = [...getLayersWithRasterSource(layersConfig, displayedTitles)].map(([layerTitle, rasterSource]) =>
     rasterQuery(['rasterValue', rasterSource.layerName, clickPoint.lng, clickPoint.lat], layerTitle, rasterSource,
       () => fetchRasterValue(rasterSource, clickPoint, clickBbox)))
-  const cog = [...getCogLayersForPopup(layersConfig, displayedTitles)].map(([layerTitle, { rasterSource }]) =>
+  const cog = [...getCogLayersForPopup(layersConfig, displayedTitles)].map(([layerTitle, { layer, rasterSource }]) =>
     rasterQuery(queryKeys.cog.value(rasterSource.layerName, clickPoint.lng, clickPoint.lat), layerTitle, rasterSource,
-      () => fetchCogValue(rasterSource.url, clickPoint, rasterSource.valueField)))
+      () => fetchCogValue(layer, clickPoint, rasterSource.valueField)))
   return [...wms, ...cog]
 }
 

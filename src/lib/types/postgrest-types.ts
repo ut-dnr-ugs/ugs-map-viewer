@@ -5,12 +5,13 @@
  * Used throughout the application for database queries
  */
 
+import type { RelatedRow } from './mapping-types';
+
 /**
- * Generic PostgREST row response
- * Represents a single row returned from a PostgREST query
+ * Generic PostgREST row response (legacy alias for RelatedRow)
  * Constraints ensure type safety while allowing flexibility for different tables
  */
-export type PostgRESTRow = Record<string, string | number | boolean | null>;
+export type PostgRESTRow = RelatedRow;
 
 /**
  * Generic PostgREST array response
