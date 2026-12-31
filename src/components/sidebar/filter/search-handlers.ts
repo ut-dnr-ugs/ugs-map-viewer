@@ -1,9 +1,12 @@
-import type { Feature, FeatureCollection, GeoJsonProperties } from 'geojson';
+import type { Feature, FeatureCollection, GeoJsonProperties, Geometry } from 'geojson';
 import type { MapLibreMap } from '@/lib/types/map-types';
+import { convertGeometryToWGS84 } from '@/lib/map/conversion-utils';
 import { zoomToFeature, zoomToFeatures } from '@/lib/map/utils';
 import { highlightFeature, highlightFeatureCollection, clearGraphics, type HighlightOptions } from '@/lib/map/highlight-utils';
 import type { ExtendedFeature } from '@/components/maps/popups/types';
 import type { ExtendedGeometry, SearchSourceConfig } from './search-types';
+
+const WGS84 = 'EPSG:4326';
 
 /**
  * Resolve the CRS a search result's geometry is actually in.
@@ -29,16 +32,18 @@ export function determineCRS(
         const match = geom.crs.properties.name.match(/EPSG::(\d+)/);
         return match?.[1] ? `EPSG:${match[1]}` : geom.crs.properties.name;
     }
-    return "EPSG:4326";
+    return WGS84;
 }
 
-function toExtendedFeature(feat: Feature<ExtendedGeometry, GeoJsonProperties>): ExtendedFeature {
-    return {
-        type: 'Feature',
-        geometry: feat.geometry,
-        properties: feat.properties || {},
-        namespace: (feat as ExtendedFeature)?.namespace || '',
-    };
+/** Each feature converts from its own CRS: a collection can mix sources (mining districts are 3857, parquet is 4326). */
+function toWGS84Features(
+    features: Feature<ExtendedGeometry, GeoJsonProperties>[],
+    sourceConfig: SearchSourceConfig,
+): ExtendedFeature[] {
+    return features.flatMap(feature => {
+        const geometry = convertGeometryToWGS84<Geometry>(feature.geometry, determineCRS(feature, sourceConfig));
+        return geometry ? [{ type: 'Feature', geometry, properties: feature.properties ?? {}, namespace: '' }] : [];
+    });
 }
 
 function highlightAndZoom(
@@ -48,20 +53,15 @@ function highlightAndZoom(
     title: string,
     options?: HighlightOptions,
 ) {
-    if (!features.length) return;
-    const sourceCRS = determineCRS(features[0], sourceConfig);
+    const located = toWGS84Features(features, sourceConfig);
+    if (!located.length) return;
 
-    if (features.length === 1) {
-        highlightFeature(toExtendedFeature(features[0]), map, sourceCRS, title, options);
+    if (located.length === 1) {
+        highlightFeature(located[0], map, WGS84, title, options);
+        zoomToFeature(located[0], map, WGS84);
     } else {
-        highlightFeatureCollection(features, map, sourceCRS, title, options);
-    }
-
-    const extended = features.map(toExtendedFeature);
-    if (extended.length === 1) {
-        zoomToFeature(extended[0], map, sourceCRS);
-    } else {
-        zoomToFeatures(extended, map, sourceCRS);
+        highlightFeatureCollection(located, map, WGS84, title, options);
+        zoomToFeatures(located, map, WGS84);
     }
 }
 
