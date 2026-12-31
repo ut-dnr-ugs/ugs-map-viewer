@@ -2,6 +2,7 @@
  * Layer type guards, traversal, and URL parsing utilities
  */
 import type { LayerProps, WMSLayerProps, WFSLayerProps, PMTilesLayerProps, COGLayerProps, GroupLayerProps, ArcGISMapServerLayerProps } from '@/lib/types/mapping-types'
+import { zoomForScale } from '@/lib/map/map-scale'
 
 // ── Type guards ──────────────────────────────────────────────────────
 
@@ -23,26 +24,47 @@ export const isGroupLayer = (layer: LayerProps): layer is GroupLayerProps =>
 export const isArcGISMapServerLayer = (layer: LayerProps): layer is ArcGISMapServerLayerProps =>
   layer.type === 'map-image'
 
+/**
+ * Direct children of any layer or group: `companionLayers` first, then primary `layers`.
+ * Preserves z-order so companion overlays stack above primary layers on the map.
+ */
+export const getChildren = (layer: LayerProps): LayerProps[] => [
+  ...(layer.companionLayers ?? []),
+  ...('layers' in layer && Array.isArray(layer.layers) ? layer.layers : []),
+]
+
+export const getGroupChildren = (layer: GroupLayerProps): LayerProps[] => getChildren(layer)
+
+/**
+ * Derive toggle and variant-highlight state for a `variantSelector` group.
+ * `isOn` reflects either a selected surface or a selected companion overlay so
+ * one click on the parent toggle clears everything; `hasVariantOn` gates surface
+ * chip highlights so no surface appears active when only a companion is on.
+ */
+export function computeVariantGroupState(
+  variantTitles: readonly string[],
+  companionTitles: readonly string[],
+  selectedTitles: ReadonlySet<string>,
+): { hasVariantOn: boolean; hasCompanionOn: boolean; isOn: boolean } {
+  const hasVariantOn = variantTitles.some(t => selectedTitles.has(t))
+  const hasCompanionOn = companionTitles.some(t => selectedTitles.has(t))
+  return { hasVariantOn, hasCompanionOn, isOn: hasVariantOn || hasCompanionOn }
+}
+
 // ── Generic layer flattening ─────────────────────────────────────────
 
 /**
- * Recursively flatten layer groups into a flat array of leaves matching the
- * given type guard. Does NOT filter by `visible` — runtime visibility lives in
- * URL state and is applied by the consumer.
+ * Recursively flatten any layer tree into a flat array matching `guard`.
+ * Traverses `companionLayers` and `layers` uniformly via `getChildren`.
  */
 export function flattenLeaves<T extends LayerProps>(
   layers: LayerProps[],
   guard: (layer: LayerProps) => layer is T,
 ): T[] {
-  const result: T[] = []
-  for (const layer of layers) {
-    if (isGroupLayer(layer) && layer.layers) {
-      result.push(...flattenLeaves(layer.layers, guard))
-    } else if (guard(layer)) {
-      result.push(layer)
-    }
-  }
-  return result
+  return layers.flatMap(layer => [
+    ...flattenLeaves(getChildren(layer), guard),
+    ...(guard(layer) ? [layer] : []),
+  ])
 }
 
 export const flattenWmsLayers = (layers: LayerProps[]) =>
@@ -61,28 +83,25 @@ export const flattenDataLayers = (layers: LayerProps[]) =>
   flattenLeaves(layers, isDataLayer)
 
 /**
- * Flatten data leaves and tag each with the titles of its enclosing groups,
- * outermost first (empty for top-level layers). A chain, not a single parent,
- * so arbitrarily nested trees resolve display visibility correctly.
+ * Flatten data leaves and tag each with the titles of its enclosing groups.
+ * Traverses `companionLayers` and `layers` uniformly via `getChildren`.
  */
 export interface DataLeafWithAncestors {
   layer: WMSLayerProps | WFSLayerProps | ArcGISMapServerLayerProps | COGLayerProps | PMTilesLayerProps
   ancestorGroupTitles: string[]
 }
 
-export function flattenDataLayersWithAncestors(layers: LayerProps[]): DataLeafWithAncestors[] {
-  const result: DataLeafWithAncestors[] = []
-  const walk = (arr: LayerProps[], ancestors: string[]) => {
-    for (const layer of arr) {
-      if (isGroupLayer(layer) && layer.layers) {
-        walk(layer.layers, layer.title ? [...ancestors, layer.title] : ancestors)
-      } else if (isDataLayer(layer)) {
-        result.push({ layer, ancestorGroupTitles: ancestors })
-      }
-    }
-  }
-  walk(layers, [])
-  return result
+export function flattenDataLayersWithAncestors(
+  layers: LayerProps[],
+  ancestors: string[] = [],
+): DataLeafWithAncestors[] {
+  return layers.flatMap(layer => {
+    const nextAncestors = isGroupLayer(layer) && layer.title ? [...ancestors, layer.title] : ancestors
+    return [
+      ...flattenDataLayersWithAncestors(getChildren(layer), nextAncestors),
+      ...(isDataLayer(layer) ? [{ layer, ancestorGroupTitles: ancestors }] : []),
+    ]
+  })
 }
 
 /**
@@ -110,14 +129,19 @@ export function resolveLeafVisibility(
  */
 export function findLayerByTitle(layers: LayerProps[], title: string): LayerProps | null {
   for (const layer of layers) {
-    if (isGroupLayer(layer) && layer.layers) {
-      const found = findLayerByTitle(layer.layers, title)
+    if (isGroupLayer(layer)) {
+      const found = findLayerByTitle(getGroupChildren(layer), title)
       if (found) return found
     } else if (layer.title === title) {
       return layer
     }
   }
   return null
+}
+
+export function findPMTilesLayerByTitle(layers: LayerProps[], title: string): PMTilesLayerProps | undefined {
+  const layer = findLayerByTitle(layers, title)
+  return layer && isPMTilesLayer(layer) ? layer : undefined
 }
 
 /**
@@ -130,8 +154,8 @@ export function findAncestorGroupTitles(layers: LayerProps[], title: string): st
   const walk = (arr: LayerProps[], ancestors: string[]): string[] | undefined => {
     for (const layer of arr) {
       if (layer.title === title) return ancestors
-      if (isGroupLayer(layer) && layer.layers) {
-        const found = walk(layer.layers, layer.title ? [...ancestors, layer.title] : ancestors)
+      if (isGroupLayer(layer)) {
+        const found = walk(getGroupChildren(layer), layer.title ? [...ancestors, layer.title] : ancestors)
         if (found !== undefined) return found
       }
     }
@@ -232,6 +256,24 @@ export function zoomRangeToBounds(
   return visibleZoomRange
     ? { minzoom: visibleZoomRange[0], maxzoom: visibleZoomRange[1] }
     : {}
+}
+
+/**
+ * Zoom range a layer draws in with the view centered at `latitude`. A WMS
+ * `maxScale` caps the top at the zoom where the map reaches 1:`maxScale`, which
+ * shifts with latitude, so callers pass the current view center.
+ */
+export function effectiveZoomRange(layer: LayerProps, latitude: number): [number, number] | undefined {
+  const maxScale = isWMSLayer(layer) ? layer.maxScale : undefined
+  if (maxScale === undefined) return layer.visibleZoomRange
+  const [min, max] = layer.visibleZoomRange ?? [0, 24]
+  return [min, Math.min(max, zoomForScale(maxScale, latitude))]
+}
+
+/** Whether a layer with this `visibleZoomRange` draws at `zoom` (MapLibre: minzoom inclusive, maxzoom exclusive). */
+export function isWithinZoomRange(visibleZoomRange: [number, number] | undefined, zoom: number): boolean {
+  if (!visibleZoomRange) return true
+  return zoom >= visibleZoomRange[0] && zoom < visibleZoomRange[1]
 }
 
 /** The fields the viewer injects when turning a style fragment into a layer. */

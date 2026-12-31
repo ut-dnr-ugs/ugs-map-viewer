@@ -5,24 +5,23 @@
  */
 
 import { isValidElement } from 'react';
-import type { RelatedTable, DisplayField } from '@/lib/types/mapping-types';
-import type { PostgRESTRow } from '@/lib/types/postgrest-types';
+import type { RelatedTable, DisplayField, RelatedRow } from '@/lib/types/mapping-types';
 import { buildCSV } from '@/lib/download-utils';
 import { formatNumeric } from '@/lib/utils';
+import { encodeInValue } from '@/lib/filter/generators';
 
 /**
  * Fetch every related row whose `matchingField` is in `values`, dispatching on
- * `fetchMode` (postgrest default, wfs, or STAC geoparquet via duckdb-wasm).
+ * `fetchMode` (postgrest default, wfs, or STAC geoparquet via hyparquet).
  */
-export async function fetchRelatedRows(config: RelatedTable, values: string[]): Promise<PostgRESTRow[]> {
+export async function fetchRelatedRows(config: RelatedTable, values: string[]): Promise<RelatedRow[]> {
     const matchingField = config.matchingField;
     const uniqueValues = [...new Set(values.filter(Boolean))];
     if (!matchingField || uniqueValues.length === 0) return [];
 
     if (config.fetchMode === 'parquet' && config.url) {
-        // Lazy import keeps duckdb off the initial bundle.
-        const { queryParquetByValues } = await import('@/lib/duckdb/client');
-        return queryParquetByValues({
+        const { parquetRowsByValues } = await import('@/lib/parquet-rows');
+        return parquetRowsByValues({
             url: config.url,
             matchingField,
             values: uniqueValues,
@@ -53,11 +52,11 @@ export async function fetchRelatedRows(config: RelatedTable, values: string[]): 
             return [];
         }
         const geojson = await response.json();
-        return (geojson.features || []).map((f: { properties?: PostgRESTRow }) => f.properties || {});
+        return (geojson.features || []).map((f: { properties?: RelatedRow }) => f.properties || {});
     }
 
     if (config.url) {
-        const inValues = uniqueValues.join(',');
+        const inValues = uniqueValues.map(encodeInValue).join(',');
         let queryUrl = `${config.url}?${matchingField}=in.(${inValues})`;
         const orderKeys = Array.isArray(config.sortBy) ? config.sortBy : config.sortBy ? [config.sortBy] : [];
         if (orderKeys.length) {
@@ -91,11 +90,10 @@ const RELATED_FETCH_CHUNK = 300;
  *   unfiltered responses, so we KEEP the join-key filter but split it into
  *   chunks. One giant `in.(…thousands…)` URL is what triggers net::ERR_FAILED.
  */
-export async function fetchRelatedRowsBulk(config: RelatedTable, values: string[]): Promise<PostgRESTRow[]> {
+export async function fetchRelatedRowsBulk(config: RelatedTable, values: string[]): Promise<RelatedRow[]> {
     if (config.fetchMode === 'parquet' && config.url) {
-        // Lazy import keeps duckdb off the initial bundle.
-        const { queryParquetAll } = await import('@/lib/duckdb/client');
-        return queryParquetAll({
+        const { parquetRowsAll } = await import('@/lib/parquet-rows');
+        return parquetRowsAll({
             url: config.url,
             sortBy: config.sortBy,
             sortDirection: config.sortDirection,
@@ -105,7 +103,7 @@ export async function fetchRelatedRowsBulk(config: RelatedTable, values: string[
     const unique = [...new Set(values.filter(Boolean))];
     if (!config.matchingField || unique.length === 0) return [];
 
-    const out: PostgRESTRow[] = [];
+    const out: RelatedRow[] = [];
     for (let i = 0; i < unique.length; i += RELATED_FETCH_CHUNK) {
         out.push(...await fetchRelatedRows(config, unique.slice(i, i + RELATED_FETCH_CHUNK)));
     }
@@ -113,8 +111,8 @@ export async function fetchRelatedRowsBulk(config: RelatedTable, values: string[
 }
 
 /** Group rows by `matchingField` value — mirrors the PostgREST join semantics used by popups. */
-export function groupRelatedRows(rows: PostgRESTRow[], matchingField: string): Map<string, PostgRESTRow[]> {
-    const map = new Map<string, PostgRESTRow[]>();
+export function groupRelatedRows(rows: RelatedRow[], matchingField: string): Map<string, RelatedRow[]> {
+    const map = new Map<string, RelatedRow[]>();
     for (const row of rows) {
         const key = String(row[matchingField] ?? '');
         if (!key) continue;
@@ -125,7 +123,7 @@ export function groupRelatedRows(rows: PostgRESTRow[], matchingField: string): M
     return map;
 }
 
-function formatDisplayValue(row: PostgRESTRow, df: DisplayField): unknown {
+function formatDisplayValue(row: RelatedRow, df: DisplayField): unknown {
     const formatted = formatNumeric(row[df.field], df.format);
     if (!df.transform) return formatted;
     const result = df.transform(formatted);
@@ -140,7 +138,7 @@ function formatDisplayValue(row: PostgRESTRow, df: DisplayField): unknown {
  * Flatten fetched related rows to a CSV string. Uses `displayFields` (label
  * order) when configured, else dumps every raw column from the first row.
  */
-export function relatedRowsToCsv(rows: PostgRESTRow[], table: RelatedTable): string {
+export function relatedRowsToCsv(rows: RelatedRow[], table: RelatedTable): string {
     const displayFields = table.displayFields || [];
     if (displayFields.length === 0) {
         const headers = Object.keys(rows[0] || {});

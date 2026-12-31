@@ -6,7 +6,9 @@ import { tanstackRouter } from '@tanstack/router-plugin/vite'
 // https://vitejs.dev/config/
 // Fix for MapLibre GL JS 5.12.0 __publicField issue
 // See: https://github.com/maplibre/maplibre-gl-js/issues/6680
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  // Review build (`vite build --mode review`) is served at /review/app/ behind review-serving's IAP.
+  base: mode === 'review' ? '/review/app/' : '/',
   plugins: [
     tanstackRouter({
       target: 'react',
@@ -25,7 +27,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           'maplibre': ['maplibre-gl'],
-          'turf': ['@turf/helpers', '@turf/bbox', '@turf/buffer', '@turf/clone', '@turf/meta'],
+          'turf': ['@turf/helpers', '@turf/bbox', '@turf/clone', '@turf/meta'],
           'terra-draw': ['terra-draw', 'terra-draw-maplibre-gl-adapter'],
           'react-vendor': ['react', 'react-dom'],
           'tanstack': ['@tanstack/react-query', '@tanstack/react-router'],
@@ -52,4 +54,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))

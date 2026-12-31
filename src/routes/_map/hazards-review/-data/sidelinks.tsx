@@ -1,7 +1,8 @@
-import { House, Info as InfoIcon, Layers as LayersIcon, Settings } from 'lucide-react'
+import { House, Info as InfoIcon, Layers as LayersIcon, MessageSquare, Settings } from 'lucide-react'
 import Info from '@/components/sidebar/info'
 import MapConfigurations from '../-components/sidebar/map-configurations/map-configurations'
-import { LayersWithReview } from '../-components/sidebar/layers/layers-with-review'
+import { HazardsReviewLayers } from '../-components/sidebar/hazards-review-layers'
+import ReviewPanel from '../-components/sidebar/review/review-panel'
 export interface NavLink {
   title: string
   label?: string
@@ -32,8 +33,17 @@ export const sidelinks: SideLink[] = [
     title: 'Layers',
     label: '',
     icon: <LayersIcon className='stroke-foreground' />,
-    component: LayersWithReview, // Direct component reference
+    component: HazardsReviewLayers, // Direct component reference
   },
+  // Comments need the IAP-backed review API, so only the review build gets the tab.
+  ...(import.meta.env.MODE === 'review'
+    ? [{
+      title: 'Review Comments',
+      label: '',
+      icon: <MessageSquare className='stroke-foreground' />,
+      component: ReviewPanel,
+    }]
+    : []),
   {
     title: 'Map Configurations',
     label: '',

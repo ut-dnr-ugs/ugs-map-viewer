@@ -3,7 +3,7 @@ import { AnchorLinkIcon } from '@/routes/_report/-components/shared/anchor-link-
 
 export function ReportResources() {
     return (
-        <section className="space-y-4 page-break-before">
+        <section className="space-y-4">
             <h2 className="group text-3xl font-bold border-b-2 pb-2">
                 Other Geological Hazards Resources
                 <AnchorLinkIcon sectionId="resources" title="Other Resources" size="md" />

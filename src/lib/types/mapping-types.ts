@@ -1,4 +1,8 @@
-import { FeatureCollection, GeoJsonProperties } from "geojson"
+import { Feature, FeatureCollection, Geometry, GeoJsonProperties } from "geojson"
+import type { ReactNode } from "react"
+import type { ExpressionSpecification } from "maplibre-gl"
+import type { FilterSchema } from "@/lib/filter/types"
+import type { SwatchShape } from "@/lib/legend/swatch-shape"
 
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -41,8 +45,19 @@ interface BaseFieldConfig {
     type: 'string' | 'number' | 'date' | 'custom';
     /** Tooltip text shown on hover over the field label */
     description?: string;
+    /** Hide the property title/label in the popup (e.g. for standalone link fields) */
+    hideLabel?: boolean;
     /** Whether this field is sortable in the table. Defaults to true for string/number/date, false for custom. */
     sortable?: boolean;
+    /**
+     * Property to order this column by, compared numerically. Lets a `custom`
+     * column — whose cell is a transform-rendered string with no inherently
+     * sortable value — sort by a real numeric field (e.g. a formatted range that
+     * sorts by `value_inches_min`). Setting it opts the column into sorting.
+     * Intended for `custom` columns only: on a non-custom column the cell renders
+     * from the accessor, so repointing it here would also change what's displayed.
+     */
+    sortField?: string;
 }
 
 // String-specific field configuration
@@ -62,7 +77,7 @@ export interface NumberPopupFieldConfig extends BaseFieldConfig {
 // Date-specific field configuration
 export interface DatePopupFieldConfig extends BaseFieldConfig {
     type: 'date';
-    format?: 'iso' | 'short' | 'long';
+    format?: 'iso' | 'short' | 'long' | 'monthYear';
 }
 
 // Custom-specific field configuration
@@ -87,6 +102,7 @@ export type CustomSublayerProps = {
     popupFieldsTable?: PopupFieldsTableConfig[]; // Subsets of popupFields rendered as tables in collapsible dropdowns
     relatedTables?: RelatedTable[];
     relatedTablesPosition?: 'above' | 'below'; // Render related tables above or below the popup fields (default 'below')
+    galleryPosition?: 'above' | 'below'; // Render image gallery above or below the popup fields (default 'below')
     linkFields?: LinkFields;
     imageFields?: ImageFieldConfig[];
     colorCodingMap?: ColorCodingRecordFunction; // Maps field names to color coding functions
@@ -127,12 +143,33 @@ interface BaseLayerProps {
     bivariateLegend?: { xLabel: string; yLabel: string };
     /** GeoParquet URL for client-side export. When set, download button in layer controls is enabled. */
     downloadParquetUrl?: string;
+    /** Source CRS of `downloadParquetUrl` (e.g. "EPSG:26712"), populated from STAC `proj:code`. */
+    downloadSourceCrs?: string;
     /** Agency/organization that sources this layer's data, shown in the Data Sources download list (e.g. "Utah Geological Survey", "UGRC"). */
     sourceAgency?: string;
     /** Hard-coded external link to the data's home (e.g. a UGRC open-data page or a UGS publication), shown in place of a download button when there's no `downloadParquetUrl`. */
     sourceUrl?: string;
     /** Zoom range [min, max] where this layer renders. Out-of-range → UI shows "Zoom in to see" hint. Auto-resolved from WMS GetCapabilities or PMTiles header if omitted. */
     visibleZoomRange?: [number, number];
+    /** Short label for this layer when it's a child of a `variantSelector` group (the segmented-switch caption, e.g. "Cumulative"). Falls back to `title` if unset. */
+    variantLabel?: string;
+    /** One-line plain-language description of this variant, shown under the surface switch to explain what it means and how it relates to the map. */
+    variantDescription?: string;
+    /** Heading shown above this layer in the layer list; consecutive layers sharing it show it once. */
+    sectionHeading?: string;
+    /** Titles this layer had before a rename, so old links and description rows still find it. */
+    formerTitles?: string[];
+    /** Optional `(i)` info popover displayed beside a companion layer toggle in the layer list. */
+    infoPopover?: {
+        title: string;
+        body: string;
+        ariaLabel?: string;
+    };
+    /**
+     * Non-exclusive companion overlays shown as compact toggle rows inside this
+     * layer or group's controls. Stacked above the primary layer on the map.
+     */
+    companionLayers?: LayerProps[];
 }
 
 export interface WMSLayerProps extends BaseLayerProps {
@@ -142,6 +179,10 @@ export interface WMSLayerProps extends BaseLayerProps {
     crs?: string; // EPSG code (e.g., 'EPSG:26912', 'EPSG:3857') for WMS GetFeatureInfo requests
     /** Set to enable min/max labels on the raster colorbar legend. Omit to render the bar without labels. */
     legendUnit?: string;
+    /** GeoServer SLD style name. When set, both map tiles and the layer-list legend request this style instead of the layer's default. */
+    styleName?: string;
+    /** Most zoomed-in ratio scale (the X in 1:X) the layer draws at, measured at the view center like the footer readout. Caps `visibleZoomRange`. */
+    maxScale?: number;
 }
 
 export interface ArcGISMapServerLayerProps extends BaseLayerProps {
@@ -150,16 +191,37 @@ export interface ArcGISMapServerLayerProps extends BaseLayerProps {
     url: string;
 }
 
+/** Exact integer pixel value -> [r, g, b, a] (0..255) colormap for discrete/categorical COGs. */
+export type RasterColormap = Readonly<Record<string, readonly [number, number, number, number]>>;
+
 export interface COGLayerProps extends BaseLayerProps {
     type: 'cog';
-    /** HTTP(S) URL to the COG file. */
+    /** HTTP(S) URL to the COG file (unsigned key URL when backed by a signed-URL resolver). */
     cogUrl: string;
-    /** Optional STAC item URL. Used as fallback if COG has no embedded stats (gdal_edit -stats). */
+    /** STAC item id when resolved from a STAC catalog (used for companion/plugin lookups). */
+    stacItemId?: string;
+    /** Optional STAC collection id (layer name for versioned raster editions under ugs-rasters). */
+    stacCollectionId?: string;
+    /** Optional STAC item URL. Used to resolve data/renders or as fallback if COG has no embedded stats. */
     stacUrl?: string;
+    /** Optional direct STAC item URL to hydrate via resolveStacLayerTree. */
+    stacItemUrl?: string;
     /** Dynamic stretch from COG-embedded stats (or STAC fallback). 'minmax' = [min, max]. 'sigma' = mean ± 2σ. */
     stretchMode?: 'minmax' | 'sigma';
-    /** Viridis-like hex color stops, low → high. */
-    colorStops: string[];
+    /** Explicit stretch domain [min, max] (from STAC `ugs:renders` `rescale`). Skips stats fetch when set. */
+    rescale?: [number, number];
+    /** Viridis-like hex color stops, low → high (continuous/stepped ramps). */
+    colorStops?: string[];
+    /** Named colormap scheme (from STAC `ugs:renders` `colormap_name`, e.g. 'viridis'). */
+    colormapName?: string;
+    /** Exact value -> RGBA lookup for categorical/mask rasters (from STAC `ugs:renders` `colormap`). */
+    colormap?: RasterColormap;
+    /** Explicit nodata pixel value (rendered transparent in discrete colormap mode). */
+    nodata?: number;
+    /** Explicit legend swatches (from STAC `ugs:renders` `legend`) for discrete/categorical rasters. */
+    legend?: LegendEntry[];
+    /** WGS84 [west, south, east, north] extent from STAC bbox, used for zoom-to-layer. */
+    bbox?: [number, number, number, number];
     /** Linear interpolation between stops; false = stepped. */
     continuous?: boolean;
     /** Reverse color order. */
@@ -185,8 +247,22 @@ export interface COGLayerProps extends BaseLayerProps {
 export interface LegendEntry {
     label: string;
     color: string;
-    values?: readonly { value: string; color: string; label?: string }[];
+    /** Raw data/filter token when it differs from human `label`. Falls back to `label`. */
+    value?: string;
+    values?: readonly { value: string; color: string; label?: string; icon?: string }[];
     stroke?: string;
+    /** Explicit swatch geometry authored on the STAC legend entry (e.g. 'triangle', 'hatch'). */
+    shape?: SwatchShape;
+    /** Sprite icon key (from the render's `sprite` sheet) drawn instead of a geometric swatch. */
+    icon?: string;
+    /** Dash pattern for `shape: 'line'` swatches (defaults to 'solid'). */
+    lineStyle?: 'solid' | 'dashed' | 'dotted';
+    /** Draw thrust-fault triangle teeth along a `shape: 'line'` swatch. */
+    teeth?: boolean;
+    /** Bivariate matrix coordinates (0-indexed) or NoData flag authored on the STAC legend entry. */
+    row?: number;
+    col?: number;
+    noData?: boolean;
 }
 
 export interface PMTilesRender {
@@ -213,6 +289,12 @@ export interface PMTilesLayerProps extends BaseLayerProps {
      * (title, sublayers/popups, visibility). See `resolveStacLayerTree`.
      */
     stacItemId?: string;
+    /**
+     * Direct URL to a STAC item JSON outside `ugs-serving-topics` (e.g., a
+     * `ugs-publications` item). Resolved directly by `resolveStacLayerTree`,
+     * reading `sourceLayer` from the item's `pmtiles` link (`pmtiles:layers[0]`).
+     */
+    stacItemUrl?: string;
     /** URL to the PMTiles file (can be relative like '/pmtiles/layer.pmtiles' or absolute). Filled from STAC when `stacItemId` is set. */
     pmtilesUrl: string;
     /** URL to the style JSON file, or inline style layers */
@@ -228,9 +310,18 @@ export interface PMTilesLayerProps extends BaseLayerProps {
     defaultRenderId?: string;
     /** Source layer name within the PMTiles file */
     sourceLayer: string;
+    /** Filter ANDed onto every render; kept off the style so STAC renders can't drop it. */
+    featureFilter?: ExpressionSpecification;
     /** Optional sublayer config for popups/queries */
     sublayers?: ExtendedSublayerProperties[];
+    /** Filter controls derived at runtime (e.g. from a STAC item's columns), for layers not in a static schema. */
+    filterSchema?: FilterSchema;
+    /** Draw features no style rule matches in neutral grey. Set for review-catalog layers so unstyled data stays visible. */
+    unclassifiedFallback?: boolean;
+    /** Polygon layers only: draw the style's point-placed text once per polygon, inside its visible part, instead of once per tile. On a point layer its icons would disappear. */
+    polygonLabels?: boolean;
 }
+
 
 export interface WFSLayerProps extends BaseLayerProps {
     type: 'wfs';
@@ -311,8 +402,22 @@ export interface WFSLayerProps extends BaseLayerProps {
 export interface GroupLayerProps extends BaseLayerProps {
     type: 'group';
     layers?: LayerProps[];
-    /** Always show this group in the review layer list, bypassing the reviewable-names DB filter */
-    alwaysShowInReview?: boolean;
+    /**
+     * Render this group as a single entry with a segmented "surface" switch that
+     * keeps exactly ONE child selected at a time (mutually-exclusive variants of
+     * the same dataset), instead of the default multi-select child list. The
+     * children supply the switch options (via `variantLabel`); the active child's
+     * own controls/legend/filters render below the switch. Opt-in — groups
+     * without this flag render unchanged.
+     */
+    variantSelector?: boolean;
+    /**
+     * Non-exclusive companion overlays shown as compact toggle rows inside a
+     * `variantSelector` group (e.g. InSAR coherence mask alongside displacement
+     * contours). Stacked above primary variants on the map, unaffected by
+     * variant switching, and cleared when the group is toggled off.
+     */
+    companionLayers?: LayerProps[];
 }
 
 
@@ -371,10 +476,20 @@ export type GetRenderer = (layerId: string, url: string | undefined) => Promise<
 
 export type UIPositionOptions = "bottom-leading" | "bottom-left" | "bottom-right" | "bottom-trailing" | "top-leading" | "top-left" | "top-right" | "top-trailing" | "manual"
 
+/** A normalized primitive cell value in a related table or parquet row. */
+export type RelatedRowValue = string | number | boolean | null | undefined;
+
+/** A normalized row from a STAC parquet or related table. */
+export type RelatedRow = Record<string, RelatedRowValue>;
+
 export interface RelatedTable {
     fieldLabel: string;
     /** Optional description shown as tooltip on the field label */
     description?: string;
+    /** Optional icon to render beside the collapsible section label ('chart' for LineChart or custom ReactNode) */
+    icon?: 'chart' | ReactNode;
+    /** Optional custom content renderer for this related table section */
+    customRender?: (props: { feature: Feature<Geometry, GeoJsonProperties>; properties: GeoJsonProperties }) => ReactNode;
     /**
      * STAC-backed related table: the asset key (e.g. 'enmin_ucrc_boxes') on the layer's
      * STAC item. When set, the resolver fills url/matchingField/targetField/fetchMode from
@@ -393,8 +508,8 @@ export interface RelatedTable {
     /** Sort key, or keys in precedence order. */
     sortBy?: string | string[];
     sortDirection?: 'asc' | 'desc';
-    /** How to display the related data. 'list' shows label:value pairs (default), 'table' shows a proper table with headers, 'gallery' renders a photo gallery, 'accordion' renders one collapsible item per row, 'documents' groups files by type with per-row open/download, search, and pagination */
-    displayAs?: 'list' | 'table' | 'gallery' | 'accordion' | 'documents';
+    /** How to display the related data. 'list' shows label:value pairs (default), 'table' shows a proper table with headers, 'gallery' renders a photo gallery, 'accordion' renders one collapsible item per row, 'documents' groups files by type with per-row open/download, search, and pagination, 'outline' renders stacked key-value outline cards per record, 'chart' renders a chart view */
+    displayAs?: 'list' | 'table' | 'gallery' | 'accordion' | 'documents' | 'outline' | 'chart';
     /** Render in a collapsible accordion. Defaults to true when `fieldLabel` is set, else inline. */
     collapsible?: boolean;
     /** Required when displayAs is 'gallery'. Field name containing the full-size image URL */

@@ -1,4 +1,4 @@
-import { useMemo, useState, memo, useCallback, useRef } from "react"
+import { useMemo, useState, memo, useCallback, useRef, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Shrink } from "lucide-react"
 import { Pager } from "@/components/ui/pager"
@@ -8,10 +8,14 @@ import { useZoomToFeature } from "@/hooks/use-zoom-to-feature"
 import { loadCogMetadata, computeCogPixelPolygon } from "@/hooks/use-cog-metadata"
 import { HIGHLIGHT_COLORS } from "@/lib/map/cog/setup"
 import type { HighlightFeature } from "@/components/maps/types"
+import { clearHoveredFeature, setHoveredFeature, useHoveredFeature } from "@/lib/map/hovered-feature"
+import { HIGHLIGHT_COLOR, HOVER_HIGHLIGHT_COLOR } from "@/components/maps/constants"
+import { cn } from "@/lib/utils"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip"
 import { useBulkRelatedTable, RelatedDataMap } from "@/hooks/use-bulk-related-table"
 import { ExtendedFeature, LayerContentProps, hasRasterData, getLayerCountText } from "./types"
+import type { RelatedTable } from "@/lib/types/mapping-types"
 
 const POPUP_PAGE_SIZE = 10
 
@@ -38,7 +42,17 @@ PopupButtons.displayName = 'PopupButtons';
 interface PopupContentWithPaginationProps {
     layerContent: LayerContentProps[]
     onHighlightChange?: (features: HighlightFeature[]) => void
+    /** The highlighted results, marked on their cards */
+    activeFeatures?: HighlightFeature[]
     clickPoint?: { lng: number; lat: number } | null
+    /** Optional render-prop for content shown under each layer's heading */
+    layerHeaderExtras?: (layer: LayerContentProps) => React.ReactNode
+    /** Optional render-prop for content shown at the top of each feature card, above the zoom button */
+    featureTopExtras?: (feature: ExtendedFeature, layer: LayerContentProps) => React.ReactNode
+    /** Optional render-prop for content shown inside each feature card */
+    featureExtras?: (feature: ExtendedFeature, layer: LayerContentProps) => React.ReactNode
+    /** Called (and awaited) right before zooming to a feature/pixel — collapses whatever's covering the map. */
+    onBeforeZoom?: () => void | Promise<void>
 }
 
 const FeatureCard = memo(({
@@ -48,6 +62,10 @@ const FeatureCard = memo(({
     handleZoomToFeature,
     bulkRelatedData,
     relatedLoading,
+    featureTopExtras,
+    featureExtras,
+    active,
+    onSelect,
 }: {
     layer: LayerContentProps,
     feature: ExtendedFeature,
@@ -55,9 +73,53 @@ const FeatureCard = memo(({
     handleZoomToFeature: (feature: ExtendedFeature, sourceCRS: string, maxZoomLevel?: number) => void,
     bulkRelatedData?: RelatedDataMap[],
     relatedLoading?: boolean,
+    featureTopExtras?: (feature: ExtendedFeature, layer: LayerContentProps) => React.ReactNode,
+    featureExtras?: (feature: ExtendedFeature, layer: LayerContentProps) => React.ReactNode,
+    active: boolean,
+    onSelect: (feature: HighlightFeature) => void,
 }) => {
+    const hoverTarget = useMemo<HighlightFeature | null>(() => feature.geometry
+        ? { id: feature.id ?? '', geometry: feature.geometry, properties: feature.properties ?? {}, layerTitle: feature.namespace }
+        : null, [feature])
+    const hovered = useHoveredFeature() === hoverTarget && !!hoverTarget
+    // Only this card's preview: another card may already own the hover
+    const clearHover = () => clearHoveredFeature(hoverTarget)
+    // Paging or closing the popup unmounts the card under the pointer without a pointerleave
+    useEffect(() => () => clearHoveredFeature(hoverTarget), [hoverTarget])
+
     return (
-        <div className="space-y-2 p-3 rounded-lg border border-border bg-card shadow-sm">
+        <div
+            className={cn(
+                "relative space-y-2 p-3 pl-4 rounded-lg border bg-card shadow-sm transition-colors",
+                hoverTarget && "cursor-pointer",
+                // Hover skips the tint: blue on a tinted dark card falls under 3:1
+                active ? "border-foreground/40 bg-accent" : "border-border",
+            )}
+            aria-current={active || undefined}
+            // Touch fires enter then leave on every tap, so only a mouse previews.
+            // The selected card doesn't preview: blue would cover its yellow.
+            onPointerEnter={(e) => { if (e.pointerType === 'mouse' && !active) setHoveredFeature(hoverTarget) }}
+            onPointerLeave={clearHover}
+            onClick={(e) => {
+                // Buttons, links and selected text keep their own behavior
+                if (!hoverTarget || (e.target instanceof Element && e.target.closest('a, button')) || window.getSelection()?.toString()) return
+                clearHover()
+                onSelect(hoverTarget)
+            }}
+        >
+            {/* Bar in the map's colors: yellow selected, blue previewing. In light mode the yellow
+                needs its dark edges for 3:1 against the card; on dark it clears that alone */}
+            {(active || hovered) && (
+                <span
+                    aria-hidden="true"
+                    className={cn(
+                        "absolute inset-y-0 left-0 w-1.5 rounded-l-md",
+                        active && "border-x border-black/50 dark:border-transparent",
+                    )}
+                    style={{ backgroundColor: active ? HIGHLIGHT_COLOR : HOVER_HIGHLIGHT_COLOR }}
+                />
+            )}
+            {featureTopExtras?.(feature, layer)}
             <PopupButtons
                 feature={feature}
                 sourceCRS={layer.sourceCRS}
@@ -73,6 +135,7 @@ const FeatureCard = memo(({
                 bulkRelatedData={bulkRelatedData}
                 relatedLoading={relatedLoading}
             />
+            {featureExtras?.(feature, layer)}
         </div>
     )
 });
@@ -86,12 +149,20 @@ const PaginatedFeatureList = memo(({
     handleZoomToFeature,
     bulkRelatedData,
     relatedLoading,
+    featureTopExtras,
+    featureExtras,
+    activeFeatures,
+    onSelect,
 }: {
     layer: LayerContentProps,
     buttons: React.ReactNode[] | null,
     handleZoomToFeature: (feature: ExtendedFeature, sourceCRS: string, maxZoomLevel?: number) => void,
     bulkRelatedData?: RelatedDataMap[],
     relatedLoading?: boolean,
+    featureTopExtras?: (feature: ExtendedFeature, layer: LayerContentProps) => React.ReactNode,
+    featureExtras?: (feature: ExtendedFeature, layer: LayerContentProps) => React.ReactNode,
+    activeFeatures?: HighlightFeature[],
+    onSelect: (feature: HighlightFeature) => void,
 }) => {
     const [page, setPage] = useState(0)
     const total = layer.features.length
@@ -120,6 +191,11 @@ const PaginatedFeatureList = memo(({
                     handleZoomToFeature={handleZoomToFeature}
                     bulkRelatedData={bulkRelatedData}
                     relatedLoading={relatedLoading}
+                    featureTopExtras={featureTopExtras}
+                    featureExtras={featureExtras}
+                    // Geometry identity: ids repeat across layers and default to 0
+                    active={!!feature.geometry && !!activeFeatures?.some((a) => a.geometry === feature.geometry)}
+                    onSelect={onSelect}
                 />
             ))}
         </>
@@ -156,8 +232,18 @@ const RasterOnlyCard = memo(({
 });
 RasterOnlyCard.displayName = 'RasterOnlyCard';
 
-const PopupContentWithPaginationInner = ({ layerContent, onHighlightChange, clickPoint }: PopupContentWithPaginationProps) => {
-    const { zoomTo } = useZoomToFeature({ onHighlightChange })
+const PopupContentWithPaginationInner = ({ layerContent, onHighlightChange, activeFeatures, clickPoint, layerHeaderExtras, featureTopExtras, featureExtras, onBeforeZoom }: PopupContentWithPaginationProps) => {
+    const { zoomTo: zoomToFeatureRaw } = useZoomToFeature({ onHighlightChange })
+
+    // Awaits onBeforeZoom (drawer collapse) before fitBounds runs.
+    const zoomTo = useCallback(async (
+        feature: ExtendedFeature,
+        sourceCRS: string,
+        options?: Parameters<typeof zoomToFeatureRaw>[2]
+    ) => {
+        await onBeforeZoom?.()
+        zoomToFeatureRaw(feature, sourceCRS, options)
+    }, [zoomToFeatureRaw, onBeforeZoom])
 
     const handleZoomToPixel = useCallback(async (layer: LayerContentProps, point: { lng: number; lat: number }) => {
         const cogUrl = layer.rasterSource?.url
@@ -174,6 +260,7 @@ const PopupContentWithPaginationInner = ({ layerContent, onHighlightChange, clic
             namespace: layer.layerTitle,
         }, 'EPSG:4326', { maxZoom: 16 })
     }, [zoomTo])
+    const handleSelect = useCallback((feature: HighlightFeature) => onHighlightChange?.([feature]), [onHighlightChange])
     const buttons = useGetPopupButtons()
     // -1 = "All", 0+ = specific layer index
     const [selectedLayerIndex, setSelectedLayerIndex] = useState(-1)
@@ -196,7 +283,8 @@ const PopupContentWithPaginationInner = ({ layerContent, onHighlightChange, clic
                 onHighlightChange?.([{
                     id: firstFeature.id as string | number,
                     geometry: firstFeature.geometry,
-                    properties: firstFeature.properties || {}
+                    properties: firstFeature.properties || {},
+                    layerTitle: firstFeature.namespace,
                 }])
             }
         }
@@ -215,17 +303,16 @@ const PopupContentWithPaginationInner = ({ layerContent, onHighlightChange, clic
         return count
     }, [layerContent])
 
-    // Collect all relatedTables and target values for bulk fetch
-    // We group by layer since each layer might have different related tables
+    // Fetch every layer's related tables in one bulk query. Each layer gets its own
+    // slice of the results, so overlapping layers (e.g. fields over wells) don't share a config.
     const bulkFetchConfig = useMemo(() => {
-        // Find the first layer with relatedTables (they should all share the same config)
-        const layerWithRelated = layerContent.find(l => l.relatedTables?.length);
-        if (!layerWithRelated?.relatedTables) return { tables: undefined, values: [] };
-
-        // Collect all target values from all features across all layers with these related tables
+        const tables: RelatedTable[] = [];
+        const offsets = new Map<LayerContentProps, number>();
         const allTargetValues: string[] = [];
         for (const layer of layerContent) {
             if (!layer.relatedTables?.length) continue;
+            offsets.set(layer, tables.length);
+            tables.push(...layer.relatedTables);
             for (const feature of layer.features) {
                 for (const table of layer.relatedTables) {
                     const targetValue = feature.properties?.[table.targetField!];
@@ -235,18 +322,22 @@ const PopupContentWithPaginationInner = ({ layerContent, onHighlightChange, clic
                 }
             }
         }
-
-        return {
-            tables: layerWithRelated.relatedTables,
-            values: allTargetValues
-        };
+        return { tables: tables.length ? tables : undefined, values: allTargetValues, offsets };
     }, [layerContent])
 
     // Bulk fetch related data for all features at once
-    const { dataByTable: bulkRelatedData, isLoading: relatedLoading } = useBulkRelatedTable(
+    const { dataByTable, isLoading: relatedLoading } = useBulkRelatedTable(
         bulkFetchConfig.tables,
         bulkFetchConfig.values
     )
+
+    const relatedDataByLayer = useMemo(() => {
+        const byLayer = new Map<LayerContentProps, RelatedDataMap[]>();
+        for (const [layer, offset] of bulkFetchConfig.offsets) {
+            byLayer.set(layer, dataByTable.slice(offset, offset + (layer.relatedTables?.length ?? 0)));
+        }
+        return byLayer;
+    }, [bulkFetchConfig.offsets, dataByTable])
 
     // Handle layer change via dropdown
     const handleLayerChange = useCallback((index: number) => {
@@ -257,7 +348,8 @@ const PopupContentWithPaginationInner = ({ layerContent, onHighlightChange, clic
             onHighlightChange?.([{
                 id: targetLayer.features[0].id as string | number,
                 geometry: targetLayer.features[0].geometry,
-                properties: targetLayer.features[0].properties || {}
+                properties: targetLayer.features[0].properties || {},
+                layerTitle: targetLayer.features[0].namespace,
             }])
         }
     }, [layerContent, onHighlightChange])
@@ -337,6 +429,7 @@ const PopupContentWithPaginationInner = ({ layerContent, onHighlightChange, clic
                                     )}
                                     <span><span className="uppercase tracking-wide">Layer:</span> <span className="capitalize">{layer.layerTitle || layer.groupLayerTitle}</span></span>
                                 </div>
+                                {layerHeaderExtras?.(layer)}
                                 {/* Features or raster-only content */}
                                 <div className="space-y-2">
                                     {hasFeatures ? (
@@ -344,8 +437,12 @@ const PopupContentWithPaginationInner = ({ layerContent, onHighlightChange, clic
                                             layer={layer}
                                             buttons={buttons}
                                             handleZoomToFeature={handleZoomToFeature}
-                                            bulkRelatedData={layer.relatedTables?.length ? bulkRelatedData : undefined}
+                                            bulkRelatedData={relatedDataByLayer.get(layer)}
                                             relatedLoading={layer.relatedTables?.length ? relatedLoading : false}
+                                            featureTopExtras={featureTopExtras}
+                                            featureExtras={featureExtras}
+                                            activeFeatures={activeFeatures}
+                                            onSelect={handleSelect}
                                         />
                                     ) : hasRaster ? (
                                         <RasterOnlyCard layer={layer} clickPoint={clickPoint} onZoomToPixel={handleZoomToPixel} />
@@ -356,13 +453,18 @@ const PopupContentWithPaginationInner = ({ layerContent, onHighlightChange, clic
                     })
                 ) : selectedLayer ? (
                     <div className="space-y-2">
+                        {layerHeaderExtras?.(selectedLayer)}
                         {selectedLayer.features.length > 0 ? (
                             <PaginatedFeatureList
                                 layer={selectedLayer}
                                 buttons={buttons}
                                 handleZoomToFeature={handleZoomToFeature}
-                                bulkRelatedData={selectedLayer.relatedTables?.length ? bulkRelatedData : undefined}
+                                bulkRelatedData={relatedDataByLayer.get(selectedLayer)}
                                 relatedLoading={selectedLayer.relatedTables?.length ? relatedLoading : false}
+                                featureTopExtras={featureTopExtras}
+                                featureExtras={featureExtras}
+                                activeFeatures={activeFeatures}
+                                onSelect={handleSelect}
                             />
                         ) : hasRasterData(selectedLayer) ? (
                             <RasterOnlyCard layer={selectedLayer} clickPoint={clickPoint} onZoomToPixel={handleZoomToPixel} />
@@ -374,7 +476,11 @@ const PopupContentWithPaginationInner = ({ layerContent, onHighlightChange, clic
     )
 }
 
-const PopupContentWithPagination = memo(PopupContentWithPaginationInner);
-PopupContentWithPagination.displayName = 'PopupContentWithPagination';
+const MemoContent = memo(PopupContentWithPaginationInner);
 
-export { PopupContentWithPagination };
+// A new set of layers remounts the content, so its pagination starts over.
+const contentKey = (layers: LayerContentProps[]) => layers.map((l) => `${l.groupLayerTitle}-${l.layerTitle}`).join('|');
+
+export function PopupContentWithPagination(props: PopupContentWithPaginationProps) {
+    return <MemoContent key={contentKey(props.layerContent)} {...props} />;
+}

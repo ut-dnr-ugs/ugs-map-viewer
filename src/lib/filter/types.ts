@@ -16,12 +16,20 @@ export type FilterFieldKind =
         field: string;
         label: string;
         placeholder?: string;
+        /** Optional STAC asset key if this field lives in a related table (e.g. 'wetlands_plants_species'). */
+        relatedAsset?: string;
+        /** Foreign key linking the primary layer to the related table (e.g. 'surveyeventid'). */
+        foreignKey?: string;
+        /** Alternate column to match in parallel (e.g. `wetlandtype2`). */
+        alternateField?: string;
         /** When set, UI renders as a checkbox grid with color swatches. */
         optionSwatches?: Record<string, string>;
         /** Visual stroke color per option, mirrors `circleStrokeColorMatch`. */
         optionStrokes?: Record<string, string>;
         /** Optional label overrides for each value (e.g. skip 'Other / Unknown'). */
         optionLabelFilter?: (label: string) => boolean;
+        /** Sort order for dropdown options: 'count' (default, highest record count first) or 'alphabetical' (A-Z). */
+        optionSort?: 'count' | 'alphabetical';
     }
     /** Substring match against a comma-delimited column (e.g. `box_type_codes`). */
     | {
@@ -35,6 +43,8 @@ export type FilterFieldKind =
         optionStrokes?: Record<string, string>;
         /** Optional label filter to hide certain options. */
         optionLabelFilter?: (label: string) => boolean;
+        /** Sort order for dropdown options: 'count' (default, highest record count first) or 'alphabetical' (A-Z). */
+        optionSort?: 'count' | 'alphabetical';
     }
     /** Numeric min/max range. */
     | {
@@ -62,6 +72,8 @@ export type FilterFieldKind =
 export interface FilterSchema {
     /** Key under `search.filters[recordKey]` where the CQL lives. */
     recordKey: string;
+    /** Map layer title, for clearing that layer's selection when the filter changes. */
+    layerTitle: string;
     /**
      * PostgREST base URL for distinct-option / range-extent queries. Omit when the layer has
      * no PostgREST table at all (fully warehouse-sourced) — `stacItemId` alone drives the
@@ -72,6 +84,8 @@ export interface FilterSchema {
     tableHeaders?: Record<string, string>;
     /** Set to source options/extents from the STAC geoparquet instead of `tableUrl`. */
     stacItemId?: string;
+    /** Resolves the geoparquet URL when the item isn't in the public STAC index (e.g. the review catalog). */
+    resolveParquetUrl?: (assetKey: string) => Promise<string | undefined>;
     /** Ordered field list. Renders top-to-bottom in the UI. */
     fields: FilterFieldKind[];
 }

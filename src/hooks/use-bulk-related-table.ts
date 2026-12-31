@@ -1,11 +1,11 @@
-import { RelatedTable } from "@/lib/types/mapping-types";
-import type { PostgRESTRow } from '@/lib/types/postgrest-types';
+import { RelatedTable, type RelatedRow } from "@/lib/types/mapping-types";
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from '@/lib/query-keys';
 import { fetchRelatedRows, groupRelatedRows } from '@/lib/related-table-fetch';
 
 // Map of targetValue -> array of related rows (supports multiple matches like formation tops)
-export type RelatedDataMap = Map<string, PostgRESTRow[]>;
+export type RelatedDataMap = Map<string, RelatedRow[]>;
 
 export const EMPTY_RELATED_DATA_MAP: RelatedDataMap = new Map();
 
@@ -64,8 +64,11 @@ export function useBulkRelatedTable(
         enabled: configs.length > 0 && uniqueValues.length > 0,
     });
 
+    // Stable while loading so consumers' memos don't recompute every render.
+    const emptyByTable = useMemo(() => (relatedTables ?? []).map((): RelatedDataMap => new Map()), [relatedTables]);
+
     return {
-        dataByTable: data || configs.map(() => new Map()),
+        dataByTable: data ?? emptyByTable,
         isLoading,
         error: error as Error | null,
     };
@@ -75,7 +78,7 @@ export function useBulkRelatedTable(
  * Format a single row's displayFields
  */
 function formatRowDisplayFields(
-    row: PostgRESTRow,
+    row: RelatedRow,
     relatedTable: RelatedTable
 ): string {
     if (relatedTable.displayFields && relatedTable.displayFields.length > 0) {

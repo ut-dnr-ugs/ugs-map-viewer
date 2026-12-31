@@ -14,7 +14,8 @@ import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useParquetSchema } from '@/hooks/use-parquet-schema';
 import { EXPORT_FORMATS, availableFormats, isCombinedTable, mergedColumnNames, type ExportFormat } from '@/lib/export-formats';
-import { shapefileFieldChecks } from '@/lib/gdal-export';
+import { shapefileFieldChecks } from '@/lib/shapefile-field-checks';
+import type { FilterSpecification } from 'maplibre-gl';
 import type { RelatedTable } from '@/lib/types/mapping-types';
 
 interface ParquetDownloadMenuProps {
@@ -22,6 +23,10 @@ interface ParquetDownloadMenuProps {
     parquetUrl: string;
     /** Used as the download filename stem */
     layerTitle: string;
+    /** Source CRS of the GeoParquet (e.g. "EPSG:26712"), populated from STAC `proj:code`. */
+    sourceCrs?: string;
+    /** Optional MapLibre `featureFilter` applied as a SQL WHERE clause on export. */
+    featureFilter?: FilterSpecification;
     /** Related tables configured on the layer (e.g. formation tops, geochemistry). When
      * non-empty, adds an "Include related data" option that bundles them as a zip. */
     relatedTables?: RelatedTable[];
@@ -29,7 +34,14 @@ interface ParquetDownloadMenuProps {
     compact?: boolean;
 }
 
-export const ParquetDownloadMenu: React.FC<ParquetDownloadMenuProps> = ({ parquetUrl, layerTitle, relatedTables, compact = false }) => {
+export const ParquetDownloadMenu: React.FC<ParquetDownloadMenuProps> = ({
+    parquetUrl,
+    layerTitle,
+    sourceCrs,
+    featureFilter,
+    relatedTables,
+    compact = false,
+}) => {
     // Schema probe (a small range request) waits for the menu to actually open, so
     // rendering a list of these doesn't fire a network request per row up front.
     // `enabled` (not the query key) gates the fetch — selecting a DropdownMenuItem
@@ -79,6 +91,8 @@ export const ParquetDownloadMenu: React.FC<ParquetDownloadMenuProps> = ({ parque
                 filename: safeFilename(layerTitle),
                 format,
                 geometryColumn: schema?.geometryColumn ?? null,
+                sourceCrs,
+                featureFilter,
                 relatedTables: includeRelated ? [...combined, ...separate] : combined,
                 onProgress: (stage) => {
                     if (stage.stage === 'error') {
@@ -119,7 +133,7 @@ export const ParquetDownloadMenu: React.FC<ParquetDownloadMenuProps> = ({ parque
                     disabled={disabled}
                     className={compact
                         ? 'h-7 w-7 shrink-0 text-muted-foreground hover:text-foreground'
-                        : 'flex flex-col items-center px-3 py-2 min-w-[80px] flex-1 gap-1'}
+                        : 'flex flex-col items-center px-3 py-2 min-w-[80px] basis-[calc((100%-1rem)/3)] grow-0 gap-1'}
                     aria-label={compact ? `Download ${layerTitle}` : 'Download layer data'}
                 >
                     {(isDownloading || schemaLoading)

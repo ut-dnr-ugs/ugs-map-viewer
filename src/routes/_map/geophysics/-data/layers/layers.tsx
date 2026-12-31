@@ -2,6 +2,7 @@ import { ENERGY_MINERALS_WORKSPACE, HAZARDS_WORKSPACE, MAPPING_WORKSPACE, parque
 import { ArcGISMapServerLayerProps, COGLayerProps, LayerProps, PMTilesLayerProps, WMSLayerProps } from "@/lib/types/mapping-types";
 import { GeoJsonProperties } from "geojson";
 import { toTitleCase, toSentenceCase } from "@/lib/utils";
+import { geothermalWaterChemistryTable } from "@/routes/_map/-shared/layers/geothermal-water-chemistry";
 
 // Roads WMS Layer
 const roadsLayerName = 'ccus_majorroads';
@@ -348,33 +349,7 @@ const geothermalWellsWMSConfig: WMSLayerProps = {
                 'Reference': { field: 'reference', type: 'string' },
                 'Conductivity (microsiemens)': { field: 'cond', type: 'string' },
             },
-            popupFieldsTable: [
-                {
-                    sectionLabel: 'Water Chemistry',
-                    labelHeader: 'Chemical',
-                    valueHeader: 'Measurement',
-                    fields: [
-                        { label: 'pH', config: { field: 'ph', type: 'string' } },
-                        { label: 'Sodium', config: { field: 'na', type: 'string' }, unit: 'mg/l' },
-                        { label: 'Potassium', config: { field: 'k', type: 'string' }, unit: 'mg/l' },
-                        { label: 'Calcium', config: { field: 'ca', type: 'string' }, unit: 'mg/l' },
-                        { label: 'Magnesium', config: { field: 'mg', type: 'string' }, unit: 'mg/l' },
-                        { label: 'Aluminum', config: { field: 'al', type: 'string' }, unit: 'mg/l' },
-                        { label: 'Iron', config: { field: 'fe', type: 'string' }, unit: 'mg/l' },
-                        { label: 'Silica', config: { field: 'sio2', type: 'string' }, unit: 'mg/l' },
-                        { label: 'Boron', config: { field: 'b', type: 'string' }, unit: 'mg/l' },
-                        { label: 'Lithium', config: { field: 'li', type: 'string' }, unit: 'mg/l' },
-                        { label: 'Bicarbonate', config: { field: 'hco3', type: 'string' }, unit: 'mg/l' },
-                        { label: 'Sulfate', config: { field: 'so4', type: 'string' }, unit: 'mg/l' },
-                        { label: 'Chlorine', config: { field: 'cl', type: 'string' }, unit: 'mg/l' },
-                        { label: 'Fluorine', config: { field: 'f', type: 'string' }, unit: 'mg/l' },
-                        { label: 'Arsenic', config: { field: 'as', type: 'string' }, unit: 'mg/l' },
-                        { label: 'TDS Measured', config: { field: 'tdsm', type: 'string' }, unit: 'mg/l' },
-                        { label: 'TDS Calculated', config: { field: 'tdsc', type: 'string' }, unit: 'mg/l' },
-                        { label: 'Cat/Anion Charge Balance', config: { field: 'chgbal', type: 'string' } },
-                    ],
-                },
-            ],
+            popupFieldsTable: geothermalWaterChemistryTable,
         },
     ],
 };
@@ -700,14 +675,14 @@ const mtStationsLayerConfig: WMSLayerProps = {
 
 // Wells and Springs with Joins WMS Layer
 const geothermalWellsJoinsName = 'enmin_geothermal_ingenious_wellfeatures_current';
-const geothermalWellsJoinsTitle = 'Geothermal Wells (INGENIOUS)';
+const geothermalWellsJoinsTitle = 'Geothermal Wells';
 const geothermalWellsJoinsConfig: WMSLayerProps = {
     type: 'wms',
     url: `${PROD_GEOSERVER_URL}/wms`,
     title: geothermalWellsJoinsTitle,
     visible: false,
     downloadParquetUrl: parquetUrl("enmin_geothermal_ingenious_wellfeatures"),
-    sourceAgency: 'Utah Geological Survey',
+    sourceAgency: 'INGENIOUS Project, 2022',
     sublayers: [
         {
             name: `${ENERGY_MINERALS_WORKSPACE}:${geothermalWellsJoinsName}`,
@@ -759,14 +734,14 @@ const geothermalWellsJoinsConfig: WMSLayerProps = {
 
 // Springs with Joins WMS Layer
 const geothermalSpringsJoinsName = 'enmin_geothermal_ingenious_springfeatures_current';
-const geothermalSpringsJoinsTitle = 'Geothermal Springs (INGENIOUS)';
+const geothermalSpringsJoinsTitle = 'Geothermal Springs';
 const geothermalSpringsJoinsConfig: WMSLayerProps = {
     type: 'wms',
     url: `${PROD_GEOSERVER_URL}/wms`,
     title: geothermalSpringsJoinsTitle,
     visible: false,
     downloadParquetUrl: parquetUrl("enmin_geothermal_ingenious_springfeatures"),
-    sourceAgency: 'Utah Geological Survey',
+    sourceAgency: 'INGENIOUS Project, 2022',
     sublayers: [
         {
             name: `${ENERGY_MINERALS_WORKSPACE}:${geothermalSpringsJoinsName}`,

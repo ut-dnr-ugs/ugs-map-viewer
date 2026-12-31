@@ -24,7 +24,6 @@ export const queryKeys = {
       [...queryKeys.layers.all, 'wms-legend', layerName, wmsUrl] as const,
     extent: (url: string, layerName: string) =>
       [...queryKeys.layers.all, 'extent', url, layerName] as const,
-    reviewable: (config: unknown) => [...queryKeys.layers.all, 'reviewable', config] as const,
     wfsData: (wfsUrl: string, typeName: string) =>
       [...queryKeys.layers.all, 'wfs-data', wfsUrl, typeName] as const,
   },
@@ -85,12 +84,28 @@ export const queryKeys = {
       [...queryKeys.cog.all, 'value', layerName, Math.round(lng * 1e5) / 1e5, Math.round(lat * 1e5) / 1e5] as const,
   },
 
+  // Terrarium DEM reads for the measure tool
+  dem: {
+    all: ['dem'] as const,
+    tile: (z: number, x: number, y: number) => [...queryKeys.dem.all, 'tile', z, x, y] as const,
+    profile: (path: [number, number][]) => [...queryKeys.dem.all, 'profile', path] as const,
+    surfaceStats: (ring: [number, number][]) => [...queryKeys.dem.all, 'surface-stats', ring] as const,
+  },
+
   // Hazards queries
   hazards: {
     all: ['hazards'] as const,
     reports: () => [...queryKeys.hazards.all, 'report'] as const,
     report: (polygon: string) => [...queryKeys.hazards.reports(), polygon] as const,
     quadNames: (polygon: string) => [...queryKeys.hazards.all, 'quad-names', polygon] as const,
+    /** Full WFS pull of merged displacement contours (Cumulative + Yearly + VDR). */
+    displacementFeatures: () => [...queryKeys.hazards.all, 'displacement-features'] as const,
+    /** Parsed SLD legend bins keyed by style name. */
+    displacementSldBins: (styleName: string) =>
+      [...queryKeys.hazards.all, 'displacement-sld-bins', styleName] as const,
+    /** Cheap max-year-per-type lookup for the map cql (no geometry / no bulk pull). */
+    displacementLatestYears: () =>
+      [...queryKeys.hazards.all, 'displacement-latest-years'] as const,
   },
 } as const;
 

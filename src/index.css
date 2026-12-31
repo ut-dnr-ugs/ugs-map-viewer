@@ -33,6 +33,7 @@
     --link: 215 49% 50%; /* UDS blue #4277be: 4.6:1 on white (WCAG AA accessible) */
     --radius: 0.375rem; /* rounded-md lands on 4px, matching the cards */
     --header-height: 3.5rem;
+    --chart-1: 32 71% 23%;
     --sidebar-background: 0 0% 98%;
     --sidebar-foreground: 0 0% 20%;
     --sidebar-primary: 215 49% 50%;
@@ -43,41 +44,46 @@
     --sidebar-ring: 215 49% 50%;
   }
 
-  .dark {
-    --background: 0 0% 12%;
-    --foreground: 0 0% 96%;
-    --card: 0 0% 16%;
-    --card-foreground: 0 0% 96%;
-    --popover: 0 0% 16%;
-    --popover-foreground: 0 0% 96%;
-    --primary: 20 73% 59%; /* Creamsicle orange #e37d49: 5.75:1 on dark (WCAG AA accessible) */
-    --primary-foreground: 0 0% 10%;
-    --header-title: 0 0% 96%; /* UDS near-white */
-    --utah-blue: 222 70% 64%;
-    --utah-blue-foreground: 0 0% 10%;
-    --secondary: 0 0% 22%;
-    --secondary-foreground: 0 0% 96%;
-    --muted: 0 0% 20%;
-    --muted-foreground: 0 0% 68%;
-    --accent: 0 0% 24%;
-    --accent-foreground: 0 0% 96%;
-    --gold: 41 50% 52%;
-    --gold-foreground: 0 0% 10%;
-    --destructive: 0 72% 66%; /* 4.6:1 on popovers; the UDS tone read 3.8:1 */
-    --destructive-foreground: 0 0% 10%;
-    --border: 0 0% 28%;
-    --input: 0 0% 28%;
-    --ring: 20 73% 59%;
-    --link: 20 73% 59%; /* Creamsicle orange #e37d49: 5.75:1 on dark */
-    color-scheme: dark; /* changing the scrollbar color */
-    --sidebar-background: 0 0% 14%;
-    --sidebar-foreground: 0 0% 96%;
-    --sidebar-primary: 20 73% 59%;
-    --sidebar-primary-foreground: 0 0% 10%;
-    --sidebar-accent: 0 0% 24%;
-    --sidebar-accent-foreground: 0 0% 96%;
-    --sidebar-border: 0 0% 28%;
-    --sidebar-ring: 20 73% 59%;
+  /* Screen only: `.dark` stays on <html> when printing, and dark tokens on white paper
+     print black margins and near-invisible text. */
+  @media screen {
+    .dark {
+      --background: 0 0% 12%;
+      --foreground: 0 0% 96%;
+      --card: 0 0% 16%;
+      --card-foreground: 0 0% 96%;
+      --popover: 0 0% 16%;
+      --popover-foreground: 0 0% 96%;
+      --primary: 20 73% 59%; /* Creamsicle orange #e37d49: 5.75:1 on dark (WCAG AA accessible) */
+      --primary-foreground: 0 0% 10%;
+      --header-title: 0 0% 96%; /* UDS near-white */
+      --utah-blue: 222 70% 64%;
+      --utah-blue-foreground: 0 0% 10%;
+      --secondary: 0 0% 22%;
+      --secondary-foreground: 0 0% 96%;
+      --muted: 0 0% 20%;
+      --muted-foreground: 0 0% 68%;
+      --accent: 0 0% 24%;
+      --accent-foreground: 0 0% 96%;
+      --gold: 41 50% 52%;
+      --gold-foreground: 0 0% 10%;
+      --destructive: 0 72% 66%; /* 4.6:1 on popovers; the UDS tone read 3.8:1 */
+      --destructive-foreground: 0 0% 10%;
+      --border: 0 0% 28%;
+      --input: 0 0% 28%;
+      --ring: 20 73% 59%;
+      --link: 20 73% 59%; /* Creamsicle orange #e37d49: 5.75:1 on dark */
+      --chart-1: 20 73% 59%;
+      color-scheme: dark; /* changing the scrollbar color */
+      --sidebar-background: 0 0% 14%;
+      --sidebar-foreground: 0 0% 96%;
+      --sidebar-primary: 20 73% 59%;
+      --sidebar-primary-foreground: 0 0% 10%;
+      --sidebar-accent: 0 0% 24%;
+      --sidebar-accent-foreground: 0 0% 96%;
+      --sidebar-border: 0 0% 28%;
+      --sidebar-ring: 20 73% 59%;
+    }
   }
 
   /* styles.css */
@@ -117,18 +123,27 @@
   }
 }
 
-/* #root owns the whole viewport: the app bar is ours, not the design system's. */
 html,
 body {
   margin: 0;
-  height: 100dvh; /* dvh = correct viewport on mobile (excludes URL bar) */
   width: 100%;
-  overflow: hidden;
 }
-body > #root {
-  height: 100%;
-  position: relative;
-  overflow-x: hidden;
+
+/* #root owns the whole viewport on screen; scoped out of print so multi-page reports paginate. */
+@media screen {
+  html,
+  body {
+    height: 100dvh; /* dvh = correct viewport on mobile (excludes URL bar) */
+    overflow: hidden;
+  }
+  body > #root {
+    height: 100%;
+    position: relative;
+    /* #root owns the viewport and must never be a scroll container: overflow: clip keeps it
+       non-scrollable even to focus()/scrollIntoView on off-screen content (a filter radio, the
+       tour), which would otherwise scroll the whole shell and strand the footer. */
+    overflow: clip;
+  }
 }
 
 @media print {
@@ -251,9 +266,32 @@ body > #root {
   color: hsl(var(--accent-foreground));
 }
 
+/* A presentation shows the map alone: no tool buttons, phone sheet or phone tabs */
+[data-presenting] .maplibregl-ctrl-top-left,
+[data-presenting] .maplibregl-ctrl-top-right,
+[data-presenting] [data-phone-chrome] {
+  display: none;
+}
+
+/* MapLibre dims a nested .maplibregl-ctrl-icon; our inline-SVG buttons have none */
+.maplibregl-ctrl.maplibregl-ctrl-group button:disabled > svg {
+  opacity: 0.25;
+}
+
 .maplibregl-ctrl.maplibregl-ctrl-group button:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 2px hsl(var(--ring));
+}
+
+/* Recharts makes each chart (and its inner tabindex=-1 layers) focusable for arrow-key reading,
+   and Chrome outlines them on a mouse click too. Ring only the chart, on keyboard focus. */
+.recharts-wrapper :focus {
+  outline: none;
+}
+
+.recharts-wrapper .recharts-surface:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
 }
 
 .dark .maplibregl-ctrl-attrib {
@@ -301,4 +339,54 @@ body > #root {
     var(--legend-canvas) 0% 50%
   );
   background-size: 8px 8px;
+}
+
+/* Phones (matches PHONE_QUERY in hooks/use-mobile.tsx). */
+@media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+  /* Text fields at 16px, below which iOS zooms the page when one takes focus. Global, so popovers
+     rendered outside the sheet are covered too. !important because utility classes (text-sm,
+     md:text-sm) would otherwise win and iOS would zoom on focus. */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+  /* The map's loading spinner shows in the part of the map the sheet leaves visible. */
+  .phone-map [data-loading-overlay] {
+    align-items: flex-start;
+    padding-top: 10vh;
+  }
+  /* No pull-to-refresh or rubber-banding when a swipe lands on the app bar or tab bar. */
+  html,
+  body {
+    overscroll-behavior: none;
+  }
+  /* MapLibre's bottom controls (locate-me, attribution) ride just above the sheet, and hide
+     behind it at full height. Heights match SNAP_POINTS in phone-sheet.tsx. */
+  .phone-map .maplibregl-ctrl-bottom-left,
+  .phone-map .maplibregl-ctrl-bottom-right {
+    bottom: 4.5rem;
+    transition: bottom 300ms ease-out, opacity 300ms ease-out;
+  }
+  .phone-map[data-sheet="half"] .maplibregl-ctrl-bottom-left,
+  .phone-map[data-sheet="half"] .maplibregl-ctrl-bottom-right {
+    bottom: 55%;
+  }
+  .phone-map[data-sheet="full"] .maplibregl-ctrl-bottom-left,
+  .phone-map[data-sheet="full"] .maplibregl-ctrl-bottom-right {
+    opacity: 0;
+    pointer-events: none;
+  }
+  /* Back, Forward and Map history in a row, so the half-height sheet doesn't cover them on short phones */
+  .phone-map .map-history-group {
+    display: flex;
+  }
+  .phone-map .map-history-group button + button {
+    border-top: 0;
+    border-left: 1px solid hsl(var(--border));
+  }
+  /* Preview builds render the router devtools toggle bottom-left, over the Layers tab. */
+  button[aria-label="Open TanStack Router Devtools"] {
+    display: none;
+  }
 }

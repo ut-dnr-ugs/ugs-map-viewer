@@ -8,6 +8,8 @@
  * curated type field would supersede this if one is ever added.
  */
 
+import type { RelatedRow } from '@/lib/types/mapping-types';
+
 export type DocCategory =
     | 'Geophysical logs'
     | 'Reports & completion'
@@ -71,7 +73,7 @@ export function isJunkFile(filename: string): boolean {
  * The attachment rows the panel actually lists, with sidecar/junk dropped. Call this once at each
  * render site so the section count, the empty-state check, and the panel all agree on the same set.
  */
-export function listedDocumentRows(rows: Record<string, unknown>[]): Record<string, unknown>[] {
+export function listedDocumentRows<T extends RelatedRow = RelatedRow>(rows: T[]): T[] {
     return rows.filter(row => !isJunkFile(String(row.filename ?? '')));
 }
 

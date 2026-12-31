@@ -12,12 +12,15 @@
  * restyle). Sprites for icon renders are loaded on demand.
  */
 import { useEffect } from 'react'
-import { useQueries } from '@tanstack/react-query'
+import { queryOptions, useQueries } from '@tanstack/react-query'
 import { Source, Layer, useMap, type LayerProps } from 'react-map-gl/maplibre'
-import type maplibregl from 'maplibre-gl'
+import type * as maplibregl from 'maplibre-gl'
 import type { PMTilesLayerProps, PMTilesRender } from '@/lib/types/mapping-types'
-import { buildFragmentLayerSpec } from '@/lib/map/layer-utils'
+import { convertFilter, type FilterSpecification } from '@maplibre/maplibre-gl-style-spec'
+import { buildFragmentLayerSpec, zoomRangeToBounds } from '@/lib/map/layer-utils'
+import { baseOpacityOf, scaledOpacityPaint } from '@/lib/map/scale-opacity'
 import type { WfsLayerFeature } from '@/hooks/use-wfs-layer-data'
+import { labelDiff, toFeatureCollection, viewportLabelPoints, type LabelPoints } from '@/lib/map/viewport-labels'
 
 interface StyleFragmentLayer {
     id: string
@@ -25,19 +28,26 @@ interface StyleFragmentLayer {
     layout?: Record<string, unknown>
     paint?: Record<string, unknown>
     'source-layer'?: string
-    filter?: unknown
+    filter?: maplibregl.ExpressionSpecification
     /** Zoom gate authored in ugs-styles (PLSS draws only when zoomed in). */
     minzoom?: number
     maxzoom?: number
     /** Anything else the fragment authors is carried through untouched. */
     [key: string]: unknown
 }
-interface StyleFragment { layers?: StyleFragmentLayer[] }
+export interface StyleFragment { layers?: StyleFragmentLayer[] }
 
 /** Stable source id per PMTiles layer (kept simple + greppable). */
 export function getPmtilesSourceId(layer: PMTilesLayerProps): string {
     return `pmtiles-${layer.title || layer.sourceLayer}`.replace(/\s+/g, '-').toLowerCase()
 }
+
+/** The GeoJSON source a `polygonLabels` layer's symbol layers draw from. */
+export function getPmtilesLabelSourceId(layer: PMTilesLayerProps): string {
+    return `${getPmtilesSourceId(layer)}-labels`
+}
+
+const EMPTY_LABELS: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
 
 /**
  * Canonical first-layer id for z-order (`beforeId`) lookups. Independent of the
@@ -62,6 +72,38 @@ export function activeRenderOf(layer: PMTilesLayerProps, activeSymbology?: strin
     return renders.find(r => r.id === id) ?? renders[0]
 }
 
+const styleFragmentCache = new Map<string, Promise<StyleFragment>>()
+
+export function fetchStyleFragment(styleUrl: string): Promise<StyleFragment> {
+    const key = styleUrl.split('?')[0]
+    let pending = styleFragmentCache.get(key)
+    if (!pending) {
+        pending = fetch(styleUrl)
+            .then(res => {
+                if (!res.ok) throw new Error(`PMTiles style fetch failed: ${res.status}`)
+                const fragment: Promise<StyleFragment> = res.json()
+                return fragment
+            })
+            .catch(err => {
+                styleFragmentCache.delete(key)
+                throw err
+            })
+        styleFragmentCache.set(key, pending)
+    }
+    return pending
+}
+
+/** A render's style fragment. Shared so the legend reads the same cached fragment the map draws. */
+export const styleFragmentQueryOptions = (styleUrl: string | undefined) => queryOptions({
+    queryKey: ['pmtiles-style-fragment', styleUrl ? styleUrl.split('?')[0] : ''],
+    queryFn: async (): Promise<StyleFragment> => {
+        if (!styleUrl) throw new Error('PMTiles render has no styleUrl')
+        return fetchStyleFragment(styleUrl)
+    },
+    enabled: !!styleUrl,
+    staleTime: Infinity,
+})
+
 /**
  * Fetch the active render's style fragment for each mounted PMTiles layer.
  * Mirrors `useWfsLayerData`: the parent gates mounting on readiness so a layer's
@@ -75,16 +117,7 @@ export function usePMTilesStyleFragments(
     const queries = useQueries({
         queries: layers.map(layer => {
             const render = activeRenderOf(layer, vectorLayerSymbology[layer.title || ''])
-            return {
-                queryKey: ['pmtiles-style-fragment', render?.styleUrl ?? ''],
-                queryFn: async (): Promise<StyleFragment> => {
-                    const res = await fetch(render!.styleUrl)
-                    if (!res.ok) throw new Error(`PMTiles style fetch failed: ${res.status}`)
-                    return res.json()
-                },
-                enabled: !!render?.styleUrl,
-                staleTime: Infinity,
-            }
+            return styleFragmentQueryOptions(render?.styleUrl)
         }),
     })
     const out = new Map<string, StyleFragment>()
@@ -100,6 +133,91 @@ function spriteUrl(sprite: string): string {
 }
 
 interface SpriteEntry { x: number; y: number; width: number; height: number; pixelRatio?: number }
+interface DecodedSpriteSlice { name: string; imageData: ImageData; pixelRatio: number }
+
+const spriteSheetCache = new Map<string, Promise<DecodedSpriteSlice[]>>()
+const spriteIconUrlsCache = new Map<string, Promise<Record<string, string>>>()
+
+function fetchDecodedSpriteSheet(url: string): Promise<DecodedSpriteSlice[]> {
+    let pending = spriteSheetCache.get(url)
+    if (!pending) {
+        pending = (async () => {
+            const [json, blob] = await Promise.all([
+                fetch(`${url}.json`).then(r => { if (!r.ok) throw new Error(`sprite json ${r.status}`); const sheet: Promise<Record<string, SpriteEntry>> = r.json(); return sheet }),
+                fetch(`${url}.png`).then(r => { if (!r.ok) throw new Error(`sprite png ${r.status}`); return r.blob() }),
+            ])
+            const bitmap = await createImageBitmap(blob)
+            try {
+                const canvas = document.createElement('canvas')
+                const ctx = canvas.getContext('2d')
+                if (!ctx) return []
+                const slices: DecodedSpriteSlice[] = []
+                for (const [name, s] of Object.entries(json)) {
+                    canvas.width = s.width
+                    canvas.height = s.height
+                    ctx.clearRect(0, 0, s.width, s.height)
+                    ctx.drawImage(bitmap, s.x, s.y, s.width, s.height, 0, 0, s.width, s.height)
+                    slices.push({
+                        name,
+                        imageData: ctx.getImageData(0, 0, s.width, s.height),
+                        pixelRatio: s.pixelRatio ?? 1,
+                    })
+                }
+                return slices
+            } finally {
+                bitmap.close()
+            }
+        })().catch(err => {
+            spriteSheetCache.delete(url)
+            throw err
+        })
+        spriteSheetCache.set(url, pending)
+    }
+    return pending
+}
+
+/**
+ * Slice a render's baked sprite sheet into PNG data URLs keyed by icon name so
+ * legends draw the exact same symbols the map does. Shares `spriteSheetCache`
+ * with `loadSpriteSheet`, so visible map layers make no extra network fetches.
+ */
+export function fetchSpriteIconUrls(sprite: string): Promise<Record<string, string>> {
+    const url = spriteUrl(sprite)
+    let pending = spriteIconUrlsCache.get(url)
+    if (!pending) {
+        pending = fetchDecodedSpriteSheet(url)
+            .then(slices => {
+                const canvas = document.createElement('canvas')
+                const ctx = canvas.getContext('2d')
+                if (!ctx) return {}
+                const urls: Record<string, string> = {}
+                for (const s of slices) {
+                    canvas.width = s.imageData.width
+                    canvas.height = s.imageData.height
+                    ctx.putImageData(s.imageData, 0, 0)
+                    urls[s.name] = canvas.toDataURL('image/png')
+                }
+                return urls
+            })
+            .catch(err => {
+                spriteIconUrlsCache.delete(url)
+                throw err
+            })
+        spriteIconUrlsCache.set(url, pending)
+    }
+    return pending
+}
+
+/** A render's decoded sprite icons as PNG data URLs. Shared across legends for the same sprite sheet. */
+export const spriteIconsQueryOptions = (sprite: string | undefined) => queryOptions({
+    queryKey: ['pmtiles-sprite-icons', sprite ?? ''],
+    queryFn: async (): Promise<Record<string, string>> => {
+        if (!sprite) throw new Error('PMTiles render has no sprite')
+        return fetchSpriteIconUrls(sprite)
+    },
+    enabled: !!sprite,
+    staleTime: Infinity,
+})
 
 /**
  * Load a baked sprite sheet (`<base>.json` + `<base>.png`) and register each
@@ -108,24 +226,13 @@ interface SpriteEntry { x: number; y: number; width: number; height: number; pix
  * `addSprite` (which namespaces as `id:icon`) can't satisfy them — we slice the
  * sheet ourselves. Idempotent: existing images are skipped.
  */
-async function loadSpriteSheet(map: maplibregl.Map, base: string): Promise<void> {
-    const url = spriteUrl(base)
-    const [json, blob] = await Promise.all([
-        fetch(`${url}.json`).then(r => { if (!r.ok) throw new Error(`sprite json ${r.status}`); return r.json() as Promise<Record<string, SpriteEntry>> }),
-        fetch(`${url}.png`).then(r => { if (!r.ok) throw new Error(`sprite png ${r.status}`); return r.blob() }),
-    ])
-    const bitmap = await createImageBitmap(blob)
-    const canvas = document.createElement('canvas')
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-    for (const [name, s] of Object.entries(json)) {
-        if (map.hasImage(name)) continue
-        canvas.width = s.width
-        canvas.height = s.height
-        ctx.clearRect(0, 0, s.width, s.height)
-        ctx.drawImage(bitmap, s.x, s.y, s.width, s.height, 0, 0, s.width, s.height)
+async function loadSpriteSheet(map: maplibregl.Map, base: string, isCancelled?: () => boolean): Promise<void> {
+    const slices = await fetchDecodedSpriteSheet(spriteUrl(base))
+    if (isCancelled?.()) return
+    for (const s of slices) {
+        if (map.hasImage(s.name)) continue
         try {
-            map.addImage(name, ctx.getImageData(0, 0, s.width, s.height), { pixelRatio: s.pixelRatio ?? 1 })
+            map.addImage(s.name, s.imageData, { pixelRatio: s.pixelRatio })
         } catch { /* concurrent add — ignore */ }
     }
 }
@@ -196,23 +303,55 @@ export function queryPmtilesLayersAtPoint(
     ], layers)
 }
 
-const OPACITY_PROP: Record<string, string> = {
-    circle: 'circle-opacity',
-    line: 'line-opacity',
-    fill: 'fill-opacity',
-    symbol: 'icon-opacity',
-    'fill-extrusion': 'fill-extrusion-opacity',
-}
-
-/** Apply the layer's opacity-slider override onto a fragment layer's paint. */
+/** Apply the layer's opacity-slider override proportionally onto a fragment layer's paint. */
 function withOpacity(paint: Record<string, unknown> | undefined, type: string, opacity: number | undefined): Record<string, unknown> {
     const out = { ...(paint ?? {}) }
-    if (opacity == null) return out
-    const key = OPACITY_PROP[type]
-    if (key) out[key] = opacity
-    if (type === 'circle') out['circle-stroke-opacity'] = opacity
-    if (type === 'symbol') out['text-opacity'] = opacity
-    return out
+    return opacity == null ? out : { ...out, ...Object.fromEntries(scaledOpacityPaint(paint, type, opacity)) }
+}
+
+export interface PMTilesStyleOverride {
+    fillColor?: unknown
+    paint?: Record<string, unknown>
+}
+
+function resolveLayersToRender(
+    layer: PMTilesLayerProps,
+    fragment: StyleFragment,
+    styleOverride?: PMTilesStyleOverride,
+): StyleFragmentLayer[] {
+    const primaryId = getPmtilesLayerId(layer)
+    const rawLayers = fragment.layers ?? []
+    const styleLayers = rawLayers.filter(
+        l => l['source-layer'] == null || l['source-layer'] === layer.sourceLayer,
+    )
+
+    let layersToRender = [...styleLayers]
+    if (styleOverride?.fillColor) {
+        const hasFill = layersToRender.some(l => l.type === 'fill')
+        if (!hasFill) {
+            const fillLayer: StyleFragmentLayer = {
+                id: `${primaryId}-dynamic-fill`,
+                type: 'fill',
+                'source-layer': layer.sourceLayer,
+                paint: {
+                    'fill-color': styleOverride.fillColor,
+                    'fill-opacity': 0.75,
+                },
+            }
+            layersToRender = [fillLayer, ...layersToRender]
+        }
+    }
+
+    return layersToRender.map(l => {
+        let paint = l.paint
+        if (styleOverride?.fillColor && l.type === 'fill') {
+            paint = { ...paint, 'fill-color': styleOverride.fillColor }
+        }
+        if (styleOverride?.paint) {
+            paint = { ...paint, ...styleOverride.paint }
+        }
+        return paint === l.paint ? l : { ...l, paint }
+    })
 }
 
 /**
@@ -224,47 +363,105 @@ function withOpacity(paint: Record<string, unknown> | undefined, type: string, o
  * Kept separate from the JSX so the mapping is unit-testable. [ALL-5727]
  */
 export function buildPmtilesLayerSpecs({
-    layer, fragment, layerFilter, hidden, opacity,
+    layer, fragment, layerFilter, hidden, opacity, styleOverride,
 }: {
     layer: PMTilesLayerProps
     fragment: StyleFragment
-    layerFilter?: maplibregl.FilterSpecification
+    layerFilter?: maplibregl.ExpressionSpecification
     hidden?: boolean
     opacity?: number
+    styleOverride?: PMTilesStyleOverride
 }): LayerProps[] {
     const sourceId = getPmtilesSourceId(layer)
     const primaryId = getPmtilesLayerId(layer)
-    const styleLayers = (fragment.layers ?? []).filter(
-        l => l['source-layer'] == null || l['source-layer'] === layer.sourceLayer,
-    )
+    const layersToRender = resolveLayersToRender(layer, fragment, styleOverride)
 
-    return styleLayers.map((l, i) => {
-        const fragmentFilter = l.filter as maplibregl.FilterSpecification | undefined
-        const filters = [fragmentFilter, layerFilter].filter(Boolean) as maplibregl.FilterSpecification[]
-        const filter = filters.length === 2 ? (['all', ...filters] as unknown as maplibregl.FilterSpecification) : filters[0]
-        return buildFragmentLayerSpec(l, {
+    return layersToRender.map((l, i) => {
+        const filters = [l.filter, layer.featureFilter, layerFilter].filter(f => f !== undefined)
+        const filter: maplibregl.ExpressionSpecification | undefined = filters.length > 1 ? ['all', ...filters] : filters[0]
+
+        const spec = buildFragmentLayerSpec(l, {
             layerId: i === 0 ? primaryId : `${primaryId}-${i}`,
             sourceId,
             sourceLayer: layer.sourceLayer,
             visible: !hidden,
             paint: withOpacity(l.paint, l.type, opacity ?? layer.opacity),
             filter,
-            metadata: { title: layer.title, pmtilesLayer: true, pmtilesSourceId: sourceId },
+            metadata: { title: layer.title, pmtilesLayer: true, pmtilesSourceId: sourceId, baseOpacity: baseOpacityOf(l.paint, l.type) },
             visibleZoomRange: layer.visibleZoomRange,
-        }) as unknown as LayerProps
+        })
+        // Line-placed text follows the polygon's edge, which a label point doesn't have
+        const placement = l.layout?.['symbol-placement'] ?? 'point'
+        if (!layer.polygonLabels || l.type !== 'symbol' || placement !== 'point') return spec as unknown as LayerProps
+        // Label points carry no source-layer, and stay out of the click query (they repeat the polygon).
+        const { 'source-layer': _sourceLayer, ...labelSpec } = spec
+        return { ...labelSpec, source: getPmtilesLabelSourceId(layer), metadata: { title: layer.title } } as unknown as LayerProps
     })
 }
 
+const FALLBACK_COLOR = '#9ca3af'
+
+const isFilterSpecification = (v: unknown): v is FilterSpecification =>
+    typeof v === 'boolean' || (Array.isArray(v) && typeof v[0] === 'string')
+
+const CLASSIFYING_TYPES = new Set(['fill', 'line', 'circle'])
+const geometryIn = (...types: string[]): maplibregl.ExpressionSpecification => ['in', ['geometry-type'], ['literal', types]]
+
+/**
+ * Features matching NO style rule draw nothing (the styles are per-rule, no catch-all). Render a
+ * neutral fallback for them so data that fell through symbology is still visible. Only fill/line/circle
+ * rules classify (labels don't); if one is unfiltered (a real catch-all), everything is classified → skip.
+ * Each fallback layer is limited to its own geometry, or circles would dot every polygon vertex.
+ */
+export function buildPmtilesUnclassifiedSpecs({
+    layer, fragment, layerFilter, hidden, opacity, styleOverride,
+}: {
+    layer: PMTilesLayerProps
+    fragment: StyleFragment
+    layerFilter?: maplibregl.FilterSpecification
+    hidden?: boolean
+    opacity?: number
+    styleOverride?: PMTilesStyleOverride
+}): LayerProps[] {
+    const sourceId = getPmtilesSourceId(layer)
+    const primaryId = getPmtilesLayerId(layer)
+    const op = opacity ?? layer.opacity ?? 1
+    const ruleLayers = (fragment.layers ?? []).filter(
+        l => (l['source-layer'] == null || l['source-layer'] === layer.sourceLayer) && CLASSIFYING_TYPES.has(l.type),
+    )
+    const hasCatchAll = ruleLayers.some(l => !l.filter)
+    const ruleFilters = ruleLayers.flatMap(l => isFilterSpecification(l.filter) ? [convertFilter(l.filter)] : [])
+    if (hasCatchAll || ruleFilters.length === 0) return []
+    const extra = [layer.featureFilter, layerFilter].flatMap(f => isFilterSpecification(f) ? [convertFilter(f)] : [])
+    const unclassified = (geometry: maplibregl.ExpressionSpecification): maplibregl.ExpressionSpecification =>
+        ['all', geometry, ['!', ['any', ...ruleFilters]], ...extra]
+    const base = {
+        source: sourceId,
+        'source-layer': layer.sourceLayer,
+        layout: { visibility: hidden ? 'none' : 'visible' },
+        metadata: { title: layer.title, pmtilesLayer: true, pmtilesSourceId: sourceId, unclassified: true },
+        ...zoomRangeToBounds(layer.visibleZoomRange),
+    } satisfies Partial<LayerProps>
+    const polygons = geometryIn('Polygon', 'MultiPolygon')
+    return [
+        // The dynamic fill override already paints every polygon.
+        ...(styleOverride?.fillColor ? [] : [{ ...base, id: `${primaryId}-unclassified-fill`, type: 'fill', filter: unclassified(polygons), paint: { 'fill-color': FALLBACK_COLOR, 'fill-opacity': 0.25 * op } } satisfies LayerProps]),
+        { ...base, id: `${primaryId}-unclassified-line`, type: 'line', filter: unclassified(geometryIn('LineString', 'MultiLineString', 'Polygon', 'MultiPolygon')), paint: { 'line-color': FALLBACK_COLOR, 'line-width': 1, 'line-opacity': op } },
+        { ...base, id: `${primaryId}-unclassified-circle`, type: 'circle', filter: unclassified(geometryIn('Point', 'MultiPoint')), paint: { 'circle-color': FALLBACK_COLOR, 'circle-radius': 3, 'circle-opacity': 0.6 * op } },
+    ]
+}
+
 export function PMTilesLayerSource({
-    layer, fragment, activeSymbology, beforeId, layerFilter, hidden, opacity,
+    layer, fragment, activeSymbology, beforeId, layerFilter, hidden, opacity, styleOverride,
 }: {
     layer: PMTilesLayerProps
     fragment: StyleFragment
     activeSymbology?: string
     beforeId?: string
-    layerFilter?: maplibregl.FilterSpecification
+    layerFilter?: maplibregl.ExpressionSpecification
     hidden?: boolean
     opacity?: number
+    styleOverride?: PMTilesStyleOverride
 }) {
     const { current: mapRef } = useMap()
     const sourceId = getPmtilesSourceId(layer)
@@ -273,23 +470,84 @@ export function PMTilesLayerSource({
         ? `pmtiles://${layer.pmtilesUrl}`
         : `pmtiles://${window.location.origin}${layer.pmtilesUrl}`
 
-    // Icon renders ship a baked sprite sheet the base style lacks; slice it and
-    // register each icon under its bare name so `icon-image` resolves.
+    // Icon and fill-pattern renders ship a baked sprite sheet the base style lacks;
+    // slice it and register each image under its bare name, re-applying after basemap swaps.
     useEffect(() => {
         if (!render?.sprite || !mapRef) return
         const map = mapRef.getMap()
-        loadSpriteSheet(map, render.sprite).catch(err =>
-            console.warn(`[PMTilesLayerSource] sprite load failed for ${layer.title}/${render.id}:`, err),
-        )
+        const spriteBase = render.sprite
+        let cancelled = false
+        const register = () => {
+            loadSpriteSheet(map, spriteBase, () => cancelled).catch(err =>
+                console.warn(`[PMTilesLayerSource] sprite load failed for ${layer.title}/${render.id}:`, err),
+            )
+        }
+        register()
+        map.on('styledata', register)
+        return () => {
+            cancelled = true
+            map.off('styledata', register)
+        }
     }, [render, mapRef, layer.title])
 
-    const specs = buildPmtilesLayerSpecs({ layer, fragment, layerFilter, hidden, opacity })
+    const labelSourceId = getPmtilesLabelSourceId(layer)
+    useEffect(() => {
+        if (!layer.polygonLabels || hidden || !mapRef) return
+        const map = mapRef.getMap()
+        let raf = 0
+        let labels: LabelPoints = new Map()
+        // react-map-gl re-adds the source empty after a basemap swap, so a new instance gets the full set
+        let target: maplibregl.GeoJSONSource | undefined
+        const update = () => {
+            cancelAnimationFrame(raf)
+            raf = requestAnimationFrame(() => {
+                const source = map.getSource<maplibregl.GeoJSONSource>(labelSourceId)
+                if (!source || !map.getSource(sourceId)) return
+                const b = map.getBounds()
+                const pieces = map.querySourceFeatures(sourceId, { sourceLayer: layer.sourceLayer })
+                const next = viewportLabelPoints(pieces, [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], labels)
+                // Only changed labels: a full setData re-places every label, which flashes on each pan
+                const diff = source === target ? labelDiff(labels, next) : null
+                if (source !== target) source.setData(toFeatureCollection(next))
+                else if (diff) source.updateData(diff)
+                target = source
+                labels = next
+            })
+        }
+        const onSourceData = (e: maplibregl.MapSourceDataEvent) => {
+            if (e.sourceId === sourceId && e.isSourceLoaded) update()
+        }
+        map.on('sourcedata', onSourceData)
+        map.on('moveend', update)
+        update()
+        return () => {
+            map.off('sourcedata', onSourceData)
+            map.off('moveend', update)
+            cancelAnimationFrame(raf)
+        }
+    }, [layer.polygonLabels, layer.sourceLayer, hidden, mapRef, sourceId, labelSourceId])
+
+    const specs = [
+        ...(layer.unclassifiedFallback ? buildPmtilesUnclassifiedSpecs({ layer, fragment, layerFilter, hidden, opacity, styleOverride }) : []),
+        ...buildPmtilesLayerSpecs({ layer, fragment, layerFilter, hidden, opacity, styleOverride }),
+    ]
+    const isLabel = (spec: LayerProps) => 'source' in spec && spec.source === labelSourceId
+    const labelSpecs = specs.filter(isLabel)
 
     return (
-        <Source id={sourceId} type="vector" url={url}>
-            {specs.map(spec => (
-                <Layer key={spec.id} beforeId={beforeId} {...spec} />
-            ))}
-        </Source>
+        <>
+            <Source id={sourceId} type="vector" url={url}>
+                {specs.filter(spec => !isLabel(spec)).map(spec => (
+                    <Layer key={spec.id} beforeId={beforeId} {...spec} />
+                ))}
+            </Source>
+            {labelSpecs.length > 0 && (
+                <Source id={labelSourceId} type="geojson" data={EMPTY_LABELS}>
+                    {labelSpecs.map(spec => (
+                        <Layer key={spec.id} beforeId={beforeId} {...spec} />
+                    ))}
+                </Source>
+            )}
+        </>
     )
 }

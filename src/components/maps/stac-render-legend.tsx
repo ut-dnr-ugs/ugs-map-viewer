@@ -1,35 +1,59 @@
-import { toTitleCase } from '@/lib/utils'
-import type { PMTilesLayerProps } from '@/lib/types/mapping-types'
+import { useQuery } from '@tanstack/react-query'
+import { activeRenderOf, spriteIconsQueryOptions, styleFragmentQueryOptions } from '@/components/maps/pmtiles-layer-source'
+import { LegendSwatchGrid } from '@/components/maps/legend-swatch-grid'
+import type { LegendEntry, PMTilesLayerProps } from '@/lib/types/mapping-types'
+import { entryIcon, legendHasIcons } from '@/lib/legend/legend-lookups'
+import { swatchShapeOf } from '@/lib/legend/swatch-shape'
+import { useVectorSymbology } from '@/components/sidebar/filter/symbology-legend'
 
 /**
- * Read-only legend for a PMTiles layer, straight from its STAC render's `legend`.
+ * Read-only legend for a PMTiles layer, straight from its active STAC render's `legend`.
  * Replaces the WMS GetLegendGraphic image that vector layers no longer have.
  */
 export function StacRenderLegend({ layer }: { layer: PMTilesLayerProps }) {
-    const render = layer.renders?.find(r => r.id === layer.defaultRenderId) ?? layer.renders?.[0]
+    const { value: symbology } = useVectorSymbology(layer.title ?? '')
+    const render = activeRenderOf(layer, symbology)
     const entries = render?.legend ?? []
+    const allShaped = entries.length > 0 && entries.every(e => e.shape != null)
+    const hasIcons = legendHasIcons(entries)
+    // Same query the map draws from, so this is normally a cache hit. Skip when there are no
+    // entries or every entry already declares its own swatch shape in STAC.
+    const { data: fragment, isLoading } = useQuery(
+        styleFragmentQueryOptions(entries.length > 0 && !allShaped ? render?.styleUrl : undefined),
+    )
+    const { data: spriteIcons, isLoading: spriteLoading } = useQuery(
+        spriteIconsQueryOptions(hasIcons ? render?.sprite : undefined),
+    )
 
     if (entries.length === 0) {
         return <div className="px-1 py-1 text-xs text-muted-foreground italic">No legend available</div>
     }
+    // Wait briefly for shape or sprite icons rather than flashing fallback dots first; if a fetch
+    // fails, fall back cleanly to the entry's geometric swatch + color.
+    if ((!allShaped && isLoading) || (hasIcons && !!render?.sprite && spriteLoading)) {
+        return <div className="px-1 py-1 text-xs text-muted-foreground">Loading legend...</div>
+    }
+
+    const iconUrlOf = (e: LegendEntry) => {
+        const icon = entryIcon(e)
+        return icon ? spriteIcons?.[icon] : undefined
+    }
+    const shape = swatchShapeOf(fragment?.layers?.map(l => l.type) ?? [])
 
     return (
-        <ul className="flex flex-col gap-1 px-1 py-1">
-            {entries.map(entry => (
-                <li key={entry.label} className="flex items-center gap-2 text-xs">
-                    {/* Painted over the same paper tone the map shows, so a transparent or
-                        part-transparent colour reads as see-through rather than as the panel. */}
-                    <span
-                        className="legend-swatch inline-block h-3 w-3 shrink-0 rounded-full border"
-                        style={{
-                            backgroundImage: `linear-gradient(${entry.color}, ${entry.color})`,
-                            borderColor: entry.stroke ?? 'rgba(0,0,0,0.35)',
-                        }}
-                    />
-                    {/* ugs-styles keeps labels as the raw field value (lowercase) so consumers can join on it. */}
-                    <span className="min-w-0 break-words leading-tight">{toTitleCase(entry.label)}</span>
-                </li>
-            ))}
-        </ul>
+        <LegendSwatchGrid
+            columns="single"
+            shape={shape}
+            items={entries.map(e => ({
+                key: e.value ?? e.label,
+                label: e.label,
+                color: e.color,
+                stroke: e.stroke,
+                shape: e.shape,
+                iconUrl: iconUrlOf(e),
+                lineStyle: e.lineStyle,
+                teeth: e.teeth,
+            }))}
+        />
     )
 }

@@ -1,21 +1,19 @@
+import { linkIfUrl } from "@/components/ui/link";
+import { MAPS_ASSETS_CDN_URL, parquetUrl } from "@/lib/constants";
 import { ArcGISMapServerLayerProps, LayerProps, PMTilesLayerProps } from "@/lib/types/mapping-types";
 
 // Wetland Survey Sites — from warehouse item `wetlands_plants_site`.
 //
-// Not visible until a style ships: no `ugs:renders` yet, so data-map.tsx silently drops this
-// PMTiles layer. Symbology: yellow for exact locations, red for confidential/approximate.
+// Symbology: yellow for exact locations, red for confidential/approximate.
+// Confidential coordinates are jittered on the backend upstream before ingest.
 //
-// PRIVACY: Confidential sites are geocoded to their true location upstream; the pipeline
-// doesn't offset them yet. Filtered client-side (see wetlandplants/-index.tsx
-// `vectorLayerFilters`) rather than rendering real coordinates — don't remove without a
-// warehouse fix.
-//
-// RELATED TABLE: the STAC item carries a `wetlands_plants_species` asset with
-// `ugs:foreign_keys` on `surveyeventid` — the per-site species list. `wetlands_wetdash_
-// siteattributes` shared no key with this dataset (sitecode vs siteid, 654 vs 1563 rows) and
-// isn't used anywhere in this file.
+// RELATED TABLES:
+// - Plant Species: STAC-backed (`wetlands_plants_species`) joined on `surveyeventid`.
+// - Project Information: Parquet-backed (`wetlands_plants_projects`) joined on `project` -> `projectcode`.
+// - Site Photos: STAC-backed (`wetlands_plants_photos`) joined on `surveyeventid`.
 const wetlandSurveySitesLayerName = 'wetlands_plants_site';
 export const wetlandSurveySitesTitle = 'Wetland Survey Sites';
+const WETLAND_PLANTS_PHOTO_BASE_URL = `${MAPS_ASSETS_CDN_URL}/wetlands/plantphotos`;
 const wetlandSurveySitesConfig: PMTilesLayerProps = {
     type: 'pmtiles',
     stacItemId: wetlandSurveySitesLayerName,
@@ -81,6 +79,45 @@ const wetlandSurveySitesConfig: PMTilesLayerProps = {
                     ],
                     sortBy: 'cover',
                     sortDirection: 'desc',
+                },
+                {
+                    fieldLabel: 'Project Information',
+                    url: parquetUrl('wetlands_plants_projects'),
+                    fetchMode: 'parquet',
+                    targetField: 'project',
+                    matchingField: 'projectcode',
+                    displayAs: 'outline',
+                    displayFields: [
+                        { field: 'projectcode', label: 'Project Code' },
+                        { field: 'organization', label: 'Organization' },
+                        {
+                            field: 'contactinfo',
+                            label: 'Contact Info',
+                            transform: linkIfUrl(),
+                        },
+                        { field: 'projectgoal', label: 'Project Goal' },
+                        { field: 'methodname', label: 'Method Name' },
+                        { field: 'assessmentareadescription', label: 'Assessment Area Description' },
+                        { field: 'vegetationmethod', label: 'Vegetation Method' },
+                        { field: 'vegetationcalculation', label: 'Vegetation Calculation' },
+                        {
+                            field: 'reportlink',
+                            label: 'Report Link',
+                            transform: linkIfUrl('View Report'),
+                        },
+                    ],
+                    sortBy: 'projectcode',
+                    sortDirection: 'asc',
+                },
+                {
+                    // STAC-backed: url + surveyeventid join filled from the
+                    // wetlands_plants_photos related asset's ugs:foreign_keys.
+                    fieldLabel: 'Site Photos',
+                    stacAsset: 'wetlands_plants_photos',
+                    displayAs: 'gallery',
+                    galleryUrlField: 'att_name',
+                    galleryBaseUrl: WETLAND_PLANTS_PHOTO_BASE_URL,
+                    galleryLabelField: 'att_name',
                 },
             ],
         },

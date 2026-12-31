@@ -1,10 +1,16 @@
 export const PROD_GEOSERVER_URL = 'https://ugs-geoserver-prod-flbcoqv7oa-uc.a.run.app/geoserver';
 export const PROD_POSTGREST_URL = 'https://postgrest-seamlessgeolmap-734948684426.us-central1.run.app';
+/**
+ * Groundwater monitoring assets base URL on maps-assets CDN.
+ */
+export const GROUNDWATER_ASSETS_BASE_URL = 'https://maps-assets.geology.utah.gov/groundwater';
+export const GROUNDWATER_PHOTO_BASE_URL = `${GROUNDWATER_ASSETS_BASE_URL}/images`;
+export const GROUNDWATER_LOGS_BASE_URL = `${GROUNDWATER_ASSETS_BASE_URL}/logs`;
+export const GROUNDWATER_FIREBASE_STORAGE_URL = 'https://firebasestorage.googleapis.com/v0/b/ut-dnr-ugs-gwmapportal-prod.appspot.com/o';
 export const HAZARDS_WORKSPACE = 'hazards';
 export const ENERGY_MINERALS_WORKSPACE = 'energy_mineral';
 export const GEN_GIS_WORKSPACE = 'gen_gis';
 export const MAPPING_WORKSPACE = 'mapping';
-export const GEOCODE_PROXY_FUNCTION_URL = 'http://127.0.0.1:5001/ut-dnr-ugs-maps-dev/us-central1/geocodeProxy';
 export const MASQUERADE_GEOCODER_URL = 'https://masquerade.ugrc.utah.gov/arcgis/rest/services/UtahLocator/GeocodeServer';
 export const MAPS_ASSETS_CDN_URL = 'https://maps-assets.geology.utah.gov';
 /** UCRC core photo CDN. In dev, swapped to a Vite proxy path so cross-origin fetches work without prod CORS. */
@@ -81,6 +87,7 @@ export const POPUP_TITLES: Record<string, string> = {
     wetlandplants: 'Wetland Plants',
     geophysics: 'Geophysical Features',
     carbonstorage: 'CCS Information',
+    groundwater: 'Groundwater Monitoring',
 }
 
 export const getLayerFetchConfig = (page: string | null): LayerFetchConfig[] | null => {

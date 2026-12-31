@@ -11,39 +11,41 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as MapRouteImport } from './routes/_map'
-import { Route as AuthRouteImport } from './routes/_auth'
-import { Route as SplatRouteImport } from './routes/$'
-import { Route as ReportRouteRouteImport } from './routes/_report/route'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SplatRouteImport } from './routes/$'
+import { Route as AuthRouteImport } from './routes/_auth'
+import { Route as MapRouteImport } from './routes/_map'
+import { Route as ReportRouteRouteImport } from './routes/_report/route'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
-import { Route as ReportHazardsRouteRouteImport } from './routes/_report/hazards/route'
 import { Route as MapHazardsReviewRouteRouteImport } from './routes/_map/hazards-review/route'
+import { Route as MapReviewStacRouteRouteImport } from './routes/_map/review-stac/route'
+import { Route as ReportHazardsRouteRouteImport } from './routes/_report/hazards/route'
 
-const MapWetlandsIndexLazyRouteImport = createFileRoute('/_map/wetlands/')()
-const MapWetlandplantsIndexLazyRouteImport = createFileRoute(
-  '/_map/wetlandplants/',
-)()
-const MapSubsurfaceIndexLazyRouteImport = createFileRoute('/_map/subsurface/')()
-const MapMineralsIndexLazyRouteImport = createFileRoute('/_map/minerals/')()
-const MapHazardsIndexLazyRouteImport = createFileRoute('/_map/hazards/')()
-const MapHazardsReviewIndexLazyRouteImport = createFileRoute(
-  '/_map/hazards-review/',
-)()
-const MapGeophysicsIndexLazyRouteImport = createFileRoute('/_map/geophysics/')()
 const MapCarbonstorageIndexLazyRouteImport = createFileRoute(
   '/_map/carbonstorage/',
 )()
+const MapGeophysicsIndexLazyRouteImport = createFileRoute('/_map/geophysics/')()
+const MapGroundwaterIndexLazyRouteImport =
+  createFileRoute('/_map/groundwater/')()
+const MapHazardsReviewIndexLazyRouteImport = createFileRoute(
+  '/_map/hazards-review/',
+)()
+const MapHazardsIndexLazyRouteImport = createFileRoute('/_map/hazards/')()
+const MapMineralsIndexLazyRouteImport = createFileRoute('/_map/minerals/')()
+const MapReviewStacIndexLazyRouteImport =
+  createFileRoute('/_map/review-stac/')()
+const MapSubsurfaceIndexLazyRouteImport = createFileRoute('/_map/subsurface/')()
+const MapWetlandplantsIndexLazyRouteImport = createFileRoute(
+  '/_map/wetlandplants/',
+)()
+const MapWetlandsIndexLazyRouteImport = createFileRoute('/_map/wetlands/')()
 const ReportHazardsReportLazyRouteImport = createFileRoute(
   '/_report/hazards/report',
 )()
 
-const MapRoute = MapRouteImport.update({
-  id: '/_map',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AuthRoute = AuthRouteImport.update({
-  id: '/_auth',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SplatRoute = SplatRouteImport.update({
@@ -51,13 +53,16 @@ const SplatRoute = SplatRouteImport.update({
   path: '/$',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ReportRouteRoute = ReportRouteRouteImport.update({
-  id: '/_report',
+const AuthRoute = AuthRouteImport.update({
+  id: '/_auth',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const MapRoute = MapRouteImport.update({
+  id: '/_map',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReportRouteRoute = ReportRouteRouteImport.update({
+  id: '/_report',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthLoginRoute = AuthLoginRouteImport.update({
@@ -65,51 +70,42 @@ const AuthLoginRoute = AuthLoginRouteImport.update({
   path: '/login',
   getParentRoute: () => AuthRoute,
 } as any)
-const ReportHazardsRouteRoute = ReportHazardsRouteRouteImport.update({
-  id: '/hazards',
-  path: '/hazards',
-  getParentRoute: () => ReportRouteRoute,
-} as any)
 const MapHazardsReviewRouteRoute = MapHazardsReviewRouteRouteImport.update({
   id: '/hazards-review',
   path: '/hazards-review',
   getParentRoute: () => MapRoute,
 } as any)
-const MapWetlandsIndexLazyRoute = MapWetlandsIndexLazyRouteImport.update({
-  id: '/wetlands/',
-  path: '/wetlands/',
+const MapReviewStacRouteRoute = MapReviewStacRouteRouteImport.update({
+  id: '/review-stac',
+  path: '/review-stac',
   getParentRoute: () => MapRoute,
-} as any).lazy(() =>
-  import('./routes/_map/wetlands/index.lazy').then((d) => d.Route),
-)
-const MapWetlandplantsIndexLazyRoute =
-  MapWetlandplantsIndexLazyRouteImport.update({
-    id: '/wetlandplants/',
-    path: '/wetlandplants/',
+} as any)
+const ReportHazardsRouteRoute = ReportHazardsRouteRouteImport.update({
+  id: '/hazards',
+  path: '/hazards',
+  getParentRoute: () => ReportRouteRoute,
+} as any)
+const MapCarbonstorageIndexLazyRoute =
+  MapCarbonstorageIndexLazyRouteImport.update({
+    id: '/carbonstorage/',
+    path: '/carbonstorage/',
     getParentRoute: () => MapRoute,
   } as any).lazy(() =>
-    import('./routes/_map/wetlandplants/index.lazy').then((d) => d.Route),
+    import('./routes/_map/carbonstorage/index.lazy').then((d) => d.Route),
   )
-const MapSubsurfaceIndexLazyRoute = MapSubsurfaceIndexLazyRouteImport.update({
-  id: '/subsurface/',
-  path: '/subsurface/',
+const MapGeophysicsIndexLazyRoute = MapGeophysicsIndexLazyRouteImport.update({
+  id: '/geophysics/',
+  path: '/geophysics/',
   getParentRoute: () => MapRoute,
 } as any).lazy(() =>
-  import('./routes/_map/subsurface/index.lazy').then((d) => d.Route),
+  import('./routes/_map/geophysics/index.lazy').then((d) => d.Route),
 )
-const MapMineralsIndexLazyRoute = MapMineralsIndexLazyRouteImport.update({
-  id: '/minerals/',
-  path: '/minerals/',
+const MapGroundwaterIndexLazyRoute = MapGroundwaterIndexLazyRouteImport.update({
+  id: '/groundwater/',
+  path: '/groundwater/',
   getParentRoute: () => MapRoute,
 } as any).lazy(() =>
-  import('./routes/_map/minerals/index.lazy').then((d) => d.Route),
-)
-const MapHazardsIndexLazyRoute = MapHazardsIndexLazyRouteImport.update({
-  id: '/hazards/',
-  path: '/hazards/',
-  getParentRoute: () => MapRoute,
-} as any).lazy(() =>
-  import('./routes/_map/hazards/index.lazy').then((d) => d.Route),
+  import('./routes/_map/groundwater/index.lazy').then((d) => d.Route),
 )
 const MapHazardsReviewIndexLazyRoute =
   MapHazardsReviewIndexLazyRouteImport.update({
@@ -119,21 +115,49 @@ const MapHazardsReviewIndexLazyRoute =
   } as any).lazy(() =>
     import('./routes/_map/hazards-review/index.lazy').then((d) => d.Route),
   )
-const MapGeophysicsIndexLazyRoute = MapGeophysicsIndexLazyRouteImport.update({
-  id: '/geophysics/',
-  path: '/geophysics/',
+const MapHazardsIndexLazyRoute = MapHazardsIndexLazyRouteImport.update({
+  id: '/hazards/',
+  path: '/hazards/',
   getParentRoute: () => MapRoute,
 } as any).lazy(() =>
-  import('./routes/_map/geophysics/index.lazy').then((d) => d.Route),
+  import('./routes/_map/hazards/index.lazy').then((d) => d.Route),
 )
-const MapCarbonstorageIndexLazyRoute =
-  MapCarbonstorageIndexLazyRouteImport.update({
-    id: '/carbonstorage/',
-    path: '/carbonstorage/',
+const MapMineralsIndexLazyRoute = MapMineralsIndexLazyRouteImport.update({
+  id: '/minerals/',
+  path: '/minerals/',
+  getParentRoute: () => MapRoute,
+} as any).lazy(() =>
+  import('./routes/_map/minerals/index.lazy').then((d) => d.Route),
+)
+const MapReviewStacIndexLazyRoute = MapReviewStacIndexLazyRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => MapReviewStacRouteRoute,
+} as any).lazy(() =>
+  import('./routes/_map/review-stac/index.lazy').then((d) => d.Route),
+)
+const MapSubsurfaceIndexLazyRoute = MapSubsurfaceIndexLazyRouteImport.update({
+  id: '/subsurface/',
+  path: '/subsurface/',
+  getParentRoute: () => MapRoute,
+} as any).lazy(() =>
+  import('./routes/_map/subsurface/index.lazy').then((d) => d.Route),
+)
+const MapWetlandplantsIndexLazyRoute =
+  MapWetlandplantsIndexLazyRouteImport.update({
+    id: '/wetlandplants/',
+    path: '/wetlandplants/',
     getParentRoute: () => MapRoute,
   } as any).lazy(() =>
-    import('./routes/_map/carbonstorage/index.lazy').then((d) => d.Route),
+    import('./routes/_map/wetlandplants/index.lazy').then((d) => d.Route),
   )
+const MapWetlandsIndexLazyRoute = MapWetlandsIndexLazyRouteImport.update({
+  id: '/wetlands/',
+  path: '/wetlands/',
+  getParentRoute: () => MapRoute,
+} as any).lazy(() =>
+  import('./routes/_map/wetlands/index.lazy').then((d) => d.Route),
+)
 const ReportHazardsReportLazyRoute = ReportHazardsReportLazyRouteImport.update({
   id: '/report',
   path: '/report',
@@ -146,14 +170,17 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/hazards-review': typeof MapHazardsReviewRouteRouteWithChildren
+  '/review-stac': typeof MapReviewStacRouteRouteWithChildren
   '/hazards': typeof ReportHazardsRouteRouteWithChildren
   '/login': typeof AuthLoginRoute
   '/hazards/report': typeof ReportHazardsReportLazyRoute
   '/carbonstorage/': typeof MapCarbonstorageIndexLazyRoute
   '/geophysics/': typeof MapGeophysicsIndexLazyRoute
+  '/groundwater/': typeof MapGroundwaterIndexLazyRoute
   '/hazards-review/': typeof MapHazardsReviewIndexLazyRoute
   '/hazards/': typeof MapHazardsIndexLazyRoute
   '/minerals/': typeof MapMineralsIndexLazyRoute
+  '/review-stac/': typeof MapReviewStacIndexLazyRoute
   '/subsurface/': typeof MapSubsurfaceIndexLazyRoute
   '/wetlandplants/': typeof MapWetlandplantsIndexLazyRoute
   '/wetlands/': typeof MapWetlandsIndexLazyRoute
@@ -166,8 +193,10 @@ export interface FileRoutesByTo {
   '/hazards/report': typeof ReportHazardsReportLazyRoute
   '/carbonstorage': typeof MapCarbonstorageIndexLazyRoute
   '/geophysics': typeof MapGeophysicsIndexLazyRoute
+  '/groundwater': typeof MapGroundwaterIndexLazyRoute
   '/hazards-review': typeof MapHazardsReviewIndexLazyRoute
   '/minerals': typeof MapMineralsIndexLazyRoute
+  '/review-stac': typeof MapReviewStacIndexLazyRoute
   '/subsurface': typeof MapSubsurfaceIndexLazyRoute
   '/wetlandplants': typeof MapWetlandplantsIndexLazyRoute
   '/wetlands': typeof MapWetlandsIndexLazyRoute
@@ -180,14 +209,17 @@ export interface FileRoutesById {
   '/_auth': typeof AuthRouteWithChildren
   '/_map': typeof MapRouteWithChildren
   '/_map/hazards-review': typeof MapHazardsReviewRouteRouteWithChildren
+  '/_map/review-stac': typeof MapReviewStacRouteRouteWithChildren
   '/_report/hazards': typeof ReportHazardsRouteRouteWithChildren
   '/_auth/login': typeof AuthLoginRoute
   '/_report/hazards/report': typeof ReportHazardsReportLazyRoute
   '/_map/carbonstorage/': typeof MapCarbonstorageIndexLazyRoute
   '/_map/geophysics/': typeof MapGeophysicsIndexLazyRoute
+  '/_map/groundwater/': typeof MapGroundwaterIndexLazyRoute
   '/_map/hazards-review/': typeof MapHazardsReviewIndexLazyRoute
   '/_map/hazards/': typeof MapHazardsIndexLazyRoute
   '/_map/minerals/': typeof MapMineralsIndexLazyRoute
+  '/_map/review-stac/': typeof MapReviewStacIndexLazyRoute
   '/_map/subsurface/': typeof MapSubsurfaceIndexLazyRoute
   '/_map/wetlandplants/': typeof MapWetlandplantsIndexLazyRoute
   '/_map/wetlands/': typeof MapWetlandsIndexLazyRoute
@@ -198,14 +230,17 @@ export interface FileRouteTypes {
     | '/'
     | '/$'
     | '/hazards-review'
+    | '/review-stac'
     | '/hazards'
     | '/login'
     | '/hazards/report'
     | '/carbonstorage/'
     | '/geophysics/'
+    | '/groundwater/'
     | '/hazards-review/'
     | '/hazards/'
     | '/minerals/'
+    | '/review-stac/'
     | '/subsurface/'
     | '/wetlandplants/'
     | '/wetlands/'
@@ -218,8 +253,10 @@ export interface FileRouteTypes {
     | '/hazards/report'
     | '/carbonstorage'
     | '/geophysics'
+    | '/groundwater'
     | '/hazards-review'
     | '/minerals'
+    | '/review-stac'
     | '/subsurface'
     | '/wetlandplants'
     | '/wetlands'
@@ -231,14 +268,17 @@ export interface FileRouteTypes {
     | '/_auth'
     | '/_map'
     | '/_map/hazards-review'
+    | '/_map/review-stac'
     | '/_report/hazards'
     | '/_auth/login'
     | '/_report/hazards/report'
     | '/_map/carbonstorage/'
     | '/_map/geophysics/'
+    | '/_map/groundwater/'
     | '/_map/hazards-review/'
     | '/_map/hazards/'
     | '/_map/minerals/'
+    | '/_map/review-stac/'
     | '/_map/subsurface/'
     | '/_map/wetlandplants/'
     | '/_map/wetlands/'
@@ -254,18 +294,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/_map': {
-      id: '/_map'
-      path: ''
+    '/': {
+      id: '/'
+      path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof MapRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_auth': {
-      id: '/_auth'
-      path: ''
-      fullPath: '/'
-      preLoaderRoute: typeof AuthRouteImport
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/$': {
@@ -275,18 +308,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_auth': {
+      id: '/_auth'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_map': {
+      id: '/_map'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof MapRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_report': {
       id: '/_report'
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof ReportRouteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_auth/login': {
@@ -296,13 +336,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthLoginRouteImport
       parentRoute: typeof AuthRoute
     }
-    '/_report/hazards': {
-      id: '/_report/hazards'
-      path: '/hazards'
-      fullPath: '/hazards'
-      preLoaderRoute: typeof ReportHazardsRouteRouteImport
-      parentRoute: typeof ReportRouteRoute
-    }
     '/_map/hazards-review': {
       id: '/_map/hazards-review'
       path: '/hazards-review'
@@ -310,39 +343,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MapHazardsReviewRouteRouteImport
       parentRoute: typeof MapRoute
     }
-    '/_map/wetlands/': {
-      id: '/_map/wetlands/'
-      path: '/wetlands'
-      fullPath: '/wetlands/'
-      preLoaderRoute: typeof MapWetlandsIndexLazyRouteImport
+    '/_map/review-stac': {
+      id: '/_map/review-stac'
+      path: '/review-stac'
+      fullPath: '/review-stac'
+      preLoaderRoute: typeof MapReviewStacRouteRouteImport
       parentRoute: typeof MapRoute
     }
-    '/_map/wetlandplants/': {
-      id: '/_map/wetlandplants/'
-      path: '/wetlandplants'
-      fullPath: '/wetlandplants/'
-      preLoaderRoute: typeof MapWetlandplantsIndexLazyRouteImport
-      parentRoute: typeof MapRoute
-    }
-    '/_map/subsurface/': {
-      id: '/_map/subsurface/'
-      path: '/subsurface'
-      fullPath: '/subsurface/'
-      preLoaderRoute: typeof MapSubsurfaceIndexLazyRouteImport
-      parentRoute: typeof MapRoute
-    }
-    '/_map/minerals/': {
-      id: '/_map/minerals/'
-      path: '/minerals'
-      fullPath: '/minerals/'
-      preLoaderRoute: typeof MapMineralsIndexLazyRouteImport
-      parentRoute: typeof MapRoute
-    }
-    '/_map/hazards/': {
-      id: '/_map/hazards/'
+    '/_report/hazards': {
+      id: '/_report/hazards'
       path: '/hazards'
-      fullPath: '/hazards/'
-      preLoaderRoute: typeof MapHazardsIndexLazyRouteImport
+      fullPath: '/hazards'
+      preLoaderRoute: typeof ReportHazardsRouteRouteImport
+      parentRoute: typeof ReportRouteRoute
+    }
+    '/_map/carbonstorage/': {
+      id: '/_map/carbonstorage/'
+      path: '/carbonstorage'
+      fullPath: '/carbonstorage/'
+      preLoaderRoute: typeof MapCarbonstorageIndexLazyRouteImport
+      parentRoute: typeof MapRoute
+    }
+    '/_map/geophysics/': {
+      id: '/_map/geophysics/'
+      path: '/geophysics'
+      fullPath: '/geophysics/'
+      preLoaderRoute: typeof MapGeophysicsIndexLazyRouteImport
+      parentRoute: typeof MapRoute
+    }
+    '/_map/groundwater/': {
+      id: '/_map/groundwater/'
+      path: '/groundwater'
+      fullPath: '/groundwater/'
+      preLoaderRoute: typeof MapGroundwaterIndexLazyRouteImport
       parentRoute: typeof MapRoute
     }
     '/_map/hazards-review/': {
@@ -352,18 +385,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MapHazardsReviewIndexLazyRouteImport
       parentRoute: typeof MapHazardsReviewRouteRoute
     }
-    '/_map/geophysics/': {
-      id: '/_map/geophysics/'
-      path: '/geophysics'
-      fullPath: '/geophysics/'
-      preLoaderRoute: typeof MapGeophysicsIndexLazyRouteImport
+    '/_map/hazards/': {
+      id: '/_map/hazards/'
+      path: '/hazards'
+      fullPath: '/hazards/'
+      preLoaderRoute: typeof MapHazardsIndexLazyRouteImport
       parentRoute: typeof MapRoute
     }
-    '/_map/carbonstorage/': {
-      id: '/_map/carbonstorage/'
-      path: '/carbonstorage'
-      fullPath: '/carbonstorage/'
-      preLoaderRoute: typeof MapCarbonstorageIndexLazyRouteImport
+    '/_map/minerals/': {
+      id: '/_map/minerals/'
+      path: '/minerals'
+      fullPath: '/minerals/'
+      preLoaderRoute: typeof MapMineralsIndexLazyRouteImport
+      parentRoute: typeof MapRoute
+    }
+    '/_map/review-stac/': {
+      id: '/_map/review-stac/'
+      path: '/'
+      fullPath: '/review-stac/'
+      preLoaderRoute: typeof MapReviewStacIndexLazyRouteImport
+      parentRoute: typeof MapReviewStacRouteRoute
+    }
+    '/_map/subsurface/': {
+      id: '/_map/subsurface/'
+      path: '/subsurface'
+      fullPath: '/subsurface/'
+      preLoaderRoute: typeof MapSubsurfaceIndexLazyRouteImport
+      parentRoute: typeof MapRoute
+    }
+    '/_map/wetlandplants/': {
+      id: '/_map/wetlandplants/'
+      path: '/wetlandplants'
+      fullPath: '/wetlandplants/'
+      preLoaderRoute: typeof MapWetlandplantsIndexLazyRouteImport
+      parentRoute: typeof MapRoute
+    }
+    '/_map/wetlands/': {
+      id: '/_map/wetlands/'
+      path: '/wetlands'
+      fullPath: '/wetlands/'
+      preLoaderRoute: typeof MapWetlandsIndexLazyRouteImport
       parentRoute: typeof MapRoute
     }
     '/_report/hazards/report': {
@@ -422,10 +483,23 @@ const MapHazardsReviewRouteRouteWithChildren =
     MapHazardsReviewRouteRouteChildren,
   )
 
+interface MapReviewStacRouteRouteChildren {
+  MapReviewStacIndexLazyRoute: typeof MapReviewStacIndexLazyRoute
+}
+
+const MapReviewStacRouteRouteChildren: MapReviewStacRouteRouteChildren = {
+  MapReviewStacIndexLazyRoute: MapReviewStacIndexLazyRoute,
+}
+
+const MapReviewStacRouteRouteWithChildren =
+  MapReviewStacRouteRoute._addFileChildren(MapReviewStacRouteRouteChildren)
+
 interface MapRouteChildren {
   MapHazardsReviewRouteRoute: typeof MapHazardsReviewRouteRouteWithChildren
+  MapReviewStacRouteRoute: typeof MapReviewStacRouteRouteWithChildren
   MapCarbonstorageIndexLazyRoute: typeof MapCarbonstorageIndexLazyRoute
   MapGeophysicsIndexLazyRoute: typeof MapGeophysicsIndexLazyRoute
+  MapGroundwaterIndexLazyRoute: typeof MapGroundwaterIndexLazyRoute
   MapHazardsIndexLazyRoute: typeof MapHazardsIndexLazyRoute
   MapMineralsIndexLazyRoute: typeof MapMineralsIndexLazyRoute
   MapSubsurfaceIndexLazyRoute: typeof MapSubsurfaceIndexLazyRoute
@@ -435,8 +509,10 @@ interface MapRouteChildren {
 
 const MapRouteChildren: MapRouteChildren = {
   MapHazardsReviewRouteRoute: MapHazardsReviewRouteRouteWithChildren,
+  MapReviewStacRouteRoute: MapReviewStacRouteRouteWithChildren,
   MapCarbonstorageIndexLazyRoute: MapCarbonstorageIndexLazyRoute,
   MapGeophysicsIndexLazyRoute: MapGeophysicsIndexLazyRoute,
+  MapGroundwaterIndexLazyRoute: MapGroundwaterIndexLazyRoute,
   MapHazardsIndexLazyRoute: MapHazardsIndexLazyRoute,
   MapMineralsIndexLazyRoute: MapMineralsIndexLazyRoute,
   MapSubsurfaceIndexLazyRoute: MapSubsurfaceIndexLazyRoute,
