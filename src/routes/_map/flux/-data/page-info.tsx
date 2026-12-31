@@ -15,7 +15,7 @@ const dataDisclaimer = (
 const mapDetails = (
     <div className='mx-2 space-y-2'>
         <p>
-            Eddy covariance flux stations operated by the Utah Geological Survey. Select a station to see its readings.
+            Eddy covariance flux stations operated by the Utah Geological Survey. Select a station to see its details.
         </p>
     </div>
 )
@@ -32,14 +32,14 @@ const dataSources = (
             <strong>Utah Flux Network stations</strong>
         </p>
         <p className="pl-4">
-            Station locations and details from the Utah Geological Survey station registry. Readings come from the data logger at each station.
+            Station locations and details from the Utah Geological Survey station registry.
         </p>
     </div>
 )
 
 const dataSourcesShortened = (
     <p className='text-left text-sm mx-2 font-normal'>
-        Station locations and readings from the Utah Flux Network.
+        Station locations and details from the Utah Flux Network.
     </p>
 )
 
