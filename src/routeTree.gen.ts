@@ -24,6 +24,7 @@ import { Route as ReportHazardsRouteRouteImport } from './routes/_report/hazards
 const MapCarbonstorageIndexLazyRouteImport = createFileRoute(
   '/_map/carbonstorage/',
 )()
+const MapFluxIndexLazyRouteImport = createFileRoute('/_map/flux/')()
 const MapGeophysicsIndexLazyRouteImport = createFileRoute('/_map/geophysics/')()
 const MapGroundwaterIndexLazyRouteImport =
   createFileRoute('/_map/groundwater/')()
@@ -93,6 +94,13 @@ const MapCarbonstorageIndexLazyRoute =
   } as any).lazy(() =>
     import('./routes/_map/carbonstorage/index.lazy').then((d) => d.Route),
   )
+const MapFluxIndexLazyRoute = MapFluxIndexLazyRouteImport.update({
+  id: '/flux/',
+  path: '/flux/',
+  getParentRoute: () => MapRoute,
+} as any).lazy(() =>
+  import('./routes/_map/flux/index.lazy').then((d) => d.Route),
+)
 const MapGeophysicsIndexLazyRoute = MapGeophysicsIndexLazyRouteImport.update({
   id: '/geophysics/',
   path: '/geophysics/',
@@ -175,6 +183,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof AuthLoginRoute
   '/hazards/report': typeof ReportHazardsReportLazyRoute
   '/carbonstorage/': typeof MapCarbonstorageIndexLazyRoute
+  '/flux/': typeof MapFluxIndexLazyRoute
   '/geophysics/': typeof MapGeophysicsIndexLazyRoute
   '/groundwater/': typeof MapGroundwaterIndexLazyRoute
   '/hazards-review/': typeof MapHazardsReviewIndexLazyRoute
@@ -192,6 +201,7 @@ export interface FileRoutesByTo {
   '/login': typeof AuthLoginRoute
   '/hazards/report': typeof ReportHazardsReportLazyRoute
   '/carbonstorage': typeof MapCarbonstorageIndexLazyRoute
+  '/flux': typeof MapFluxIndexLazyRoute
   '/geophysics': typeof MapGeophysicsIndexLazyRoute
   '/groundwater': typeof MapGroundwaterIndexLazyRoute
   '/hazards-review': typeof MapHazardsReviewIndexLazyRoute
@@ -214,6 +224,7 @@ export interface FileRoutesById {
   '/_auth/login': typeof AuthLoginRoute
   '/_report/hazards/report': typeof ReportHazardsReportLazyRoute
   '/_map/carbonstorage/': typeof MapCarbonstorageIndexLazyRoute
+  '/_map/flux/': typeof MapFluxIndexLazyRoute
   '/_map/geophysics/': typeof MapGeophysicsIndexLazyRoute
   '/_map/groundwater/': typeof MapGroundwaterIndexLazyRoute
   '/_map/hazards-review/': typeof MapHazardsReviewIndexLazyRoute
@@ -235,6 +246,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/hazards/report'
     | '/carbonstorage/'
+    | '/flux/'
     | '/geophysics/'
     | '/groundwater/'
     | '/hazards-review/'
@@ -252,6 +264,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/hazards/report'
     | '/carbonstorage'
+    | '/flux'
     | '/geophysics'
     | '/groundwater'
     | '/hazards-review'
@@ -273,6 +286,7 @@ export interface FileRouteTypes {
     | '/_auth/login'
     | '/_report/hazards/report'
     | '/_map/carbonstorage/'
+    | '/_map/flux/'
     | '/_map/geophysics/'
     | '/_map/groundwater/'
     | '/_map/hazards-review/'
@@ -362,6 +376,13 @@ declare module '@tanstack/react-router' {
       path: '/carbonstorage'
       fullPath: '/carbonstorage/'
       preLoaderRoute: typeof MapCarbonstorageIndexLazyRouteImport
+      parentRoute: typeof MapRoute
+    }
+    '/_map/flux/': {
+      id: '/_map/flux/'
+      path: '/flux'
+      fullPath: '/flux/'
+      preLoaderRoute: typeof MapFluxIndexLazyRouteImport
       parentRoute: typeof MapRoute
     }
     '/_map/geophysics/': {
@@ -498,6 +519,7 @@ interface MapRouteChildren {
   MapHazardsReviewRouteRoute: typeof MapHazardsReviewRouteRouteWithChildren
   MapReviewStacRouteRoute: typeof MapReviewStacRouteRouteWithChildren
   MapCarbonstorageIndexLazyRoute: typeof MapCarbonstorageIndexLazyRoute
+  MapFluxIndexLazyRoute: typeof MapFluxIndexLazyRoute
   MapGeophysicsIndexLazyRoute: typeof MapGeophysicsIndexLazyRoute
   MapGroundwaterIndexLazyRoute: typeof MapGroundwaterIndexLazyRoute
   MapHazardsIndexLazyRoute: typeof MapHazardsIndexLazyRoute
@@ -511,6 +533,7 @@ const MapRouteChildren: MapRouteChildren = {
   MapHazardsReviewRouteRoute: MapHazardsReviewRouteRouteWithChildren,
   MapReviewStacRouteRoute: MapReviewStacRouteRouteWithChildren,
   MapCarbonstorageIndexLazyRoute: MapCarbonstorageIndexLazyRoute,
+  MapFluxIndexLazyRoute: MapFluxIndexLazyRoute,
   MapGeophysicsIndexLazyRoute: MapGeophysicsIndexLazyRoute,
   MapGroundwaterIndexLazyRoute: MapGroundwaterIndexLazyRoute,
   MapHazardsIndexLazyRoute: MapHazardsIndexLazyRoute,

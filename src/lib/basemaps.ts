@@ -168,6 +168,7 @@ const APP_BASEMAPS: Record<string, AppBasemapConfig> = {
   wetlands: { default: 'liberty', short: STANDARD_SHORT },
   wetlandplants: { default: 'liberty', short: STANDARD_SHORT },
   groundwater: { default: 'liberty', short: STANDARD_SHORT },
+  flux: { default: 'liberty', short: STANDARD_SHORT },
 };
 
 export interface AppBasemaps {
