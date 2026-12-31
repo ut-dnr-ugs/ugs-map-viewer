@@ -1,8 +1,12 @@
 import ComingSoon from '@/components/coming-soon'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
+const PUBLIC_MAPS_PAGE_URL = 'https://geology.utah.gov/map-pub/maps/'
+
 export const Route = createFileRoute('/')({
     beforeLoad: () => {
+        // Production only: previews and dev keep the route list so every app stays reachable.
+        if (import.meta.env.MODE === 'production') throw redirect({ href: PUBLIC_MAPS_PAGE_URL, replace: true })
         // Review build (served behind IAP at /review/app/) lands reviewers straight on the review section.
         if (import.meta.env.MODE === 'review') throw redirect({ to: '/review-stac' })
     },
