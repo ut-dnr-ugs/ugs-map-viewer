@@ -304,8 +304,12 @@ function CategoryLegendGrid(
                         emit(next)
                     }
                     return (
-                        <div key={g.key} className={cn("flex flex-col gap-1", groupDisabled && "opacity-40")}>
-                            <label className={cn(LEGEND_ROW_CLASS, "border-t border-border pt-1.5 mt-0.5 cursor-pointer", groupDisabled && "cursor-not-allowed")}>
+                        <div key={g.key} className="flex flex-col gap-1">
+                            <label className={cn(
+                                LEGEND_ROW_CLASS,
+                                "border-t border-border pt-1.5 mt-0.5 cursor-pointer",
+                                groupDisabled && "text-muted-foreground cursor-not-allowed",
+                            )}>
                                 <Checkbox
                                     className="shrink-0"
                                     checked={groupChecked}
@@ -319,12 +323,12 @@ function CategoryLegendGrid(
                                     stroke={g.stroke}
                                     iconUrl={g.icon ? spriteIcons?.[g.icon] : undefined}
                                 />
-                                <Label className={cn("text-sm font-semibold cursor-pointer", groupDisabled && "cursor-not-allowed")}>
+                                <span className={cn("text-sm font-semibold leading-none", groupDisabled && "cursor-not-allowed")}>
                                     {g.label}
                                     <span className="ml-1 font-normal text-muted-foreground">
                                         ({countLabel(shown, total)})
                                     </span>
-                                </Label>
+                                </span>
                             </label>
                             {items.length > 1 && <div className="pl-4">{renderRows(items, !shadesMatchGroup)}</div>}
                         </div>
